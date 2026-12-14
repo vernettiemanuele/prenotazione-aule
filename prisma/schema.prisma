@@ -1,0 +1,319 @@
+// Schema dati — vedi SPEC.md §5.
+// Convenzioni:
+// - le date di calendario sono stringhe "YYYY-MM-DD" (data locale Europe/Rome),
+//   gli orari delle fasce stringhe "HH:mm": niente DateTime per evitare slittamenti di fuso;
+// - DateTime solo per gli istanti (createdAt, cancelledAt…), salvati in UTC.
+
+generator client {
+  provider        = "prisma-client"
+  output          = "../lib/generated/prisma"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  TEACHER
+  STAFF
+  ADMIN
+}
+
+enum RoomType {
+  CLASSROOM
+  LAB
+  GYM
+  MEETING_ROOM
+  OTHER
+}
+
+enum BookingPolicy {
+  ALL
+  STAFF_ONLY
+}
+
+enum BookingKind {
+  BOOKING
+  LESSON
+}
+
+enum BookingStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  CANCELLED
+}
+
+enum Frequency {
+  WEEKLY
+  BIWEEKLY
+}
+
+// ---------------------------------------------------------------------------
+// Utenti e autenticazione
+// ---------------------------------------------------------------------------
+
+model User {
+  id                 String   @id @default(cuid())
+  username           String   @unique
+  email              String?  @unique
+  displayName        String
+  role               Role     @default(TEACHER)
+  passwordHash       String?
+  mustChangePassword Boolean  @default(false)
+  active             Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  accounts          Account[]
+  ownedBookings     Booking[]       @relation("BookingOwner")
+  createdBookings   Booking[]       @relation("BookingCreator")
+  cancelledBookings Booking[]       @relation("BookingCanceller")
+  approvedBookings  Booking[]       @relation("BookingApprover")
+  ownedSeries       BookingSeries[] @relation("SeriesOwner")
+  createdSeries     BookingSeries[] @relation("SeriesCreator")
+  approvedSeries    BookingSeries[] @relation("SeriesApprover")
+  auditLogs         AuditLog[]
+}
+
+// Identità di login esterne (Auth.js), per il futuro login Google (SPEC §9).
+// Stessa forma del modello Account dell'adapter Prisma di Auth.js.
+model Account {
+  id                String   @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+// Tentativi di login, per il rate limiting persistente (SPEC §7).
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  username  String
+  ip        String
+  success   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([username, createdAt])
+  @@index([ip, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Spazi
+// ---------------------------------------------------------------------------
+
+model Building {
+  id     String  @id @default(cuid())
+  name   String
+  code   String  @unique
+  order  Int     @default(0)
+  floors Floor[]
+}
+
+model Floor {
+  id              String  @id @default(cuid())
+  buildingId      String
+  level           Int // 0 = piano terra, negativi = seminterrati
+  label           String
+  order           Int     @default(0)
+  gridWidth       Int     @default(40)
+  gridHeight      Int     @default(12)
+  backgroundImage String?
+
+  building Building @relation(fields: [buildingId], references: [id])
+  rooms    Room[]
+
+  @@unique([buildingId, level])
+}
+
+model Discipline {
+  id    String @id @default(cuid())
+  name  String @unique
+  color String // esadecimale, es. "#1f4e79"
+  rooms Room[]
+}
+
+model Room {
+  id               String        @id @default(cuid())
+  name             String
+  code             String        @unique
+  type             RoomType      @default(CLASSROOM)
+  floorId          String
+  disciplineId     String?
+  capacity         Int?
+  equipment        Json          @default("[]") // array di tag: ["LIM", "30 PC"]
+  bookable         Boolean       @default(true)
+  active           Boolean       @default(true)
+  bookingPolicy    BookingPolicy @default(ALL)
+  requiresApproval Boolean       @default(false)
+  notes            String?
+  mapX             Int?
+  mapY             Int?
+  mapWidth         Int?
+  mapHeight        Int?
+
+  floor      Floor           @relation(fields: [floorId], references: [id])
+  discipline Discipline?     @relation(fields: [disciplineId], references: [id])
+  bookings   Booking[]
+  series     BookingSeries[]
+
+  @@index([floorId])
+}
+
+// ---------------------------------------------------------------------------
+// Calendario
+// ---------------------------------------------------------------------------
+
+model TimeSlot {
+  id         String  @id @default(cuid())
+  label      String
+  order      Int     @unique
+  startTime  String // "HH:mm"
+  endTime    String // "HH:mm"
+  daysOfWeek Json    @default("[1,2,3,4,5]") // ISO: 1 = lunedì … 7 = domenica
+  validFrom  String? // "YYYY-MM-DD"
+  validUntil String? // "YYYY-MM-DD"
+
+  bookings Booking[]
+  series   BookingSeries[]
+}
+
+// Riga singola (id = 1).
+model Settings {
+  id                      Int    @id @default(1)
+  schoolYearStart         String // "YYYY-MM-DD"
+  lastLessonDay           String
+  schoolYearEnd           String
+  singleBookingWindowDays Int    @default(60)
+}
+
+model WeeklyLimit {
+  id              String   @id @default(cuid())
+  roomType        RoomType @unique
+  maxHoursPerWeek Int? // null = nessun limite
+}
+
+model SchoolClass {
+  id       String          @id @default(cuid())
+  name     String          @unique
+  track    String?
+  year     Int?
+  active   Boolean         @default(true)
+  bookings Booking[]
+  series   BookingSeries[]
+}
+
+model ClosureDay {
+  id        String @id @default(cuid())
+  startDate String // "YYYY-MM-DD"
+  endDate   String // uguale a startDate per un giorno singolo
+  reason    String
+
+  @@index([startDate, endDate])
+}
+
+// ---------------------------------------------------------------------------
+// Prenotazioni
+// ---------------------------------------------------------------------------
+
+model BookingSeries {
+  id              String        @id @default(cuid())
+  kind            BookingKind   @default(BOOKING)
+  roomId          String
+  ownerId         String
+  createdById     String
+  weekday         Int // ISO: 1 = lunedì
+  startDate       String
+  endDate         String
+  frequency       Frequency     @default(WEEKLY)
+  classId         String?
+  classNote       String?
+  purpose         String?
+  status          BookingStatus @default(ACTIVE)
+  approvedById    String?
+  approvedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime      @default(now())
+
+  room        Room         @relation(fields: [roomId], references: [id])
+  owner       User         @relation("SeriesOwner", fields: [ownerId], references: [id])
+  createdBy   User         @relation("SeriesCreator", fields: [createdById], references: [id])
+  approvedBy  User?        @relation("SeriesApprover", fields: [approvedById], references: [id])
+  schoolClass SchoolClass? @relation(fields: [classId], references: [id])
+  timeSlots   TimeSlot[]
+  bookings    Booking[]
+
+  @@index([ownerId])
+  @@index([roomId])
+}
+
+model Booking {
+  id                 String        @id @default(cuid())
+  kind               BookingKind   @default(BOOKING)
+  roomId             String
+  timeSlotId         String
+  date               String // "YYYY-MM-DD"
+  ownerId            String
+  createdById        String
+  seriesId           String?
+  classId            String?
+  classNote          String?
+  purpose            String?
+  status             BookingStatus @default(ACTIVE)
+  approvedById       String?
+  approvedAt         DateTime?
+  rejectionReason    String?
+  cancelledAt        DateTime?
+  cancelledById      String?
+  cancellationReason String?
+  createdAt          DateTime      @default(now())
+
+  room        Room           @relation(fields: [roomId], references: [id])
+  timeSlot    TimeSlot       @relation(fields: [timeSlotId], references: [id])
+  owner       User           @relation("BookingOwner", fields: [ownerId], references: [id])
+  createdBy   User           @relation("BookingCreator", fields: [createdById], references: [id])
+  approvedBy  User?          @relation("BookingApprover", fields: [approvedById], references: [id])
+  cancelledBy User?          @relation("BookingCanceller", fields: [cancelledById], references: [id])
+  series      BookingSeries? @relation(fields: [seriesId], references: [id])
+  schoolClass SchoolClass?   @relation(fields: [classId], references: [id])
+
+  // Anti doppia prenotazione (SPEC §5): al più una riga ACTIVE o PENDING per aula + data + fascia.
+  @@unique([roomId, date, timeSlotId], map: "Booking_room_date_slot_occupied_key", where: raw("status IN ('ACTIVE', 'PENDING')"))
+  @@index([date, timeSlotId])
+  @@index([ownerId, date])
+  @@index([seriesId])
+}
+
+// ---------------------------------------------------------------------------
+// Registro attività
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String // BOOKING_CREATED, LOGIN_FAILED, …
+  entityType String?
+  entityId   String?
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([createdAt])
+  @@index([action, createdAt])
+}

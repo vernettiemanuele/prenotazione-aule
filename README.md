@@ -1,0 +1,97 @@
+# Prenotazione aule e laboratori — I.I.S. "M. Delpozzo"
+
+Applicazione web per la prenotazione delle aule e dei laboratori dell'I.I.S. "M. Delpozzo" di Cuneo.
+La specifica completa è in [`SPEC.md`](SPEC.md).
+
+**Stato:** fase 1 di 9 completata (base: progetto, schema dati, seed, login con password, layout, controllo dei ruoli).
+
+## Requisiti
+
+- Node.js 24 o superiore
+- npm
+
+Docker con PostgreSQL arriverà nella fase 8. Per ora lo sviluppo usa SQLite e non richiede altro.
+
+## Installazione e avvio (sviluppo)
+
+```bash
+npm install                 # installa le dipendenze e genera il client Prisma
+cp .env.example .env        # poi impostare AUTH_SECRET (openssl rand -base64 33)
+npm run db:migrate          # crea il database SQLite in prisma/dev.db
+npm run db:seed             # carica i dati di esempio e stampa le credenziali dell'admin
+npm run dev                 # http://localhost:3000
+```
+
+## Credenziali di seed
+
+| Utente | Ruolo | Password |
+|---|---|---|
+| `admin` | Amministratore | Temporanea, stampata in console dal seed (oppure `SEED_ADMIN_PASSWORD`). Va cambiata al primo accesso. |
+| `staff` | Staff | `prova-delpozzo` (oppure `SEED_DEMO_PASSWORD`) |
+| `m.rossi`, `l.bianchi`, `g.verdi` | Docente | `prova-delpozzo` (oppure `SEED_DEMO_PASSWORD`) |
+
+Il seed è idempotente: se rieseguito non duplica i dati e non cambia le password esistenti.
+Per ripartire da zero: `npm run db:reset && npm run db:seed`.
+Gli utenti di prova non vanno creati in produzione: `SEED_DEMO_USERS=false`.
+
+## Variabili d'ambiente
+
+| Variabile | Obbligatoria | Descrizione |
+|---|---|---|
+| `DATABASE_URL` | sì | Connessione al database. In sviluppo `file:./prisma/dev.db`. |
+| `AUTH_SECRET` | sì | Segreto per firmare la sessione. Si genera con `openssl rand -base64 33`. |
+| `SEED_ADMIN_PASSWORD` | no | Password iniziale dell'admin creata dal seed. |
+| `SEED_DEMO_PASSWORD` | no | Password degli utenti di prova. |
+| `SEED_DEMO_USERS` | no | `false` per non creare gli utenti di prova. |
+
+## Comandi
+
+| Comando | Cosa fa |
+|---|---|
+| `npm run dev` | Server di sviluppo |
+| `npm run build` / `npm start` | Build e avvio di produzione |
+| `npm run typecheck` | Genera i tipi delle route e controlla TypeScript |
+| `npm run lint` | ESLint |
+| `npm test` | Test unitari e di integrazione (Vitest) |
+| `npx vitest run tests/unit/permissions.test.ts` | Un singolo file di test |
+| `npx vitest run -t "aula magna"` | I test il cui nome contiene il testo indicato |
+| `npm run test:e2e` | Test end-to-end (Playwright). La prima volta serve `npx playwright install chromium` |
+| `npm run db:migrate` | Crea o applica le migrazioni in sviluppo |
+| `npm run db:seed` | Carica i dati di esempio |
+| `npm run db:reset` | Cancella e ricrea il database (poi rieseguire il seed) |
+| `npm run db:studio` | Interfaccia grafica sul database |
+
+Per i test E2E, Playwright ricrea da zero un database separato (`prisma/e2e.db`) e avvia l'app sulla porta 3200, quindi non tocca i dati di sviluppo.
+
+## Struttura
+
+```
+app/(auth)/          login e cambio password
+app/(app)/           area protetta: disponibilità, prenotazioni, approvazioni, orario, admin
+auth.ts              configurazione Auth.js (provider Credentials)
+proxy.ts             Content-Security-Policy, rinnovo della sessione, redirect al login
+lib/auth/            hash delle password, rate limiting, permessi, utente corrente
+lib/booking/         logica delle prenotazioni (dalla fase 2): funzioni pure e testabili
+lib/validation/      schemi Zod
+prisma/              schema, migrazioni, seed (aule reali dalla planimetria DADA)
+tests/unit           test unitari
+tests/integration    test di integrazione su database SQLite temporanei
+tests/e2e            test end-to-end (Playwright)
+```
+
+## Scelte implementative
+
+Punti in cui la specifica non diceva nulla, o in cui è servita una decisione tecnica.
+
+- **Versioni.** Next.js 16 (App Router), Prisma 7, Auth.js v5. Auth.js v5 è ancora in beta, ma è la versione che supporta l'App Router: è fissata a una versione esatta (`5.0.0-beta.32`).
+- **Next.js 16: Cache Components disattivato.** Lo scheletro di Next 16 attiva `cacheComponents`, che richiede `<Suspense>` attorno a ogni lettura della sessione. Quasi tutte le pagine dell'app dipendono dall'utente, quindi il rendering è sempre per richiesta: la funzione è disattivata per semplicità.
+- **Il middleware si chiama `proxy.ts`.** In Next 16 il middleware è stato rinominato "proxy". Qui imposta la CSP con un nonce per ogni richiesta, rinnova il cookie di sessione e rimanda al login chi non è autenticato. **Non è il controllo di autorizzazione**: ogni pagina e ogni Server Action verifica ruolo e proprietà lato server tramite `lib/auth/session.ts` (`requireUser`, `requireRole`).
+- **Date come stringhe.** Le date di calendario (prenotazioni, chiusure, anno scolastico) sono stringhe `YYYY-MM-DD` riferite all'ora di Roma, e gli orari delle fasce sono `HH:mm`. Così si evitano gli slittamenti di fuso e di ora legale tipici dei `DateTime` a mezzanotte, e l'indice univoco lavora su valori esatti. `DateTime` (in UTC) è usato solo per gli istanti, come `createdAt` e `cancelledAt`.
+- **Anti doppia prenotazione nello schema.** L'indice univoco parziale su `(roomId, date, timeSlotId)` per le righe `ACTIVE` e `PENDING` è dichiarato in `schema.prisma`, grazie alla funzione in anteprima `partialIndexes` di Prisma 7. In questo modo le migrazioni future non lo eliminano. È verificato da `tests/integration/booking-unique-index.test.ts`, che include il caso delle richieste contemporanee.
+- **Sessione.** La sessione è un JWT, l'unica strategia che Auth.js consente con il provider Credentials. Il token contiene solo l'id dell'utente: ruolo, stato attivo e obbligo di cambio password si rileggono dal database a ogni richiesta. Disattivare un utente o cambiargli ruolo ha quindi effetto immediato. La scadenza per inattività è di 8 ore e il cookie viene rinnovato a ogni richiesta.
+- **Rate limiting.** I tentativi di login sono salvati in una tabella `LoginAttempt` (non prevista dalla spec), in modo che il limite resti valido anche dopo un riavvio. Con 5 tentativi falliti in 15 minuti per username, o per IP, l'accesso viene bloccato temporaneamente. L'IP viene letto da `X-Forwarded-For`, impostato dal reverse proxy. Se l'IP non è noto, il limite si applica solo per username.
+- **Approvazione delle prenotazioni singole.** Oltre a `BookingSeries`, anche `Booking` ha i campi `approvedById`, `approvedAt` e `rejectionReason`, così si possono approvare anche le prenotazioni singole.
+- **Liste.** `TimeSlot.daysOfWeek`, `Room.equipment` e `AuditLog.details` sono campi JSON. Le fasce di una serie usano una relazione molti-a-molti con `TimeSlot`.
+- **Seed.** Contiene le 84 aule reali della planimetria DADA 2026/27, con disciplina, codice e posizione approssimativa sulla mappa. Capienza e attrezzature sono valori plausibili da correggere. Le date di chiusura sono di esempio, da allineare al calendario regionale. Prenotazioni, serie, lezioni e richieste di esempio verranno aggiunte con le fasi che introducono la relativa logica (2–5).
+- **SQLite e PostgreSQL.** Per ora lo schema usa solo SQLite. Il passaggio a PostgreSQL per la produzione (fase 8) richiederà un secondo `provider` e un adapter dedicato: il codice applicativo non contiene SQL specifico del database.
+- **Avviso di sicurezza noto.** `npm audit` segnala una vulnerabilità (ReDoS nella libreria `effect`) nella CLI di Prisma, che è uno strumento di sviluppo e non fa parte dell'app in esecuzione. Va rivalutata quando uscirà Prisma 8 stabile.

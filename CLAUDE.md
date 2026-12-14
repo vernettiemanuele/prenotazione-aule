@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stato del progetto
 
-Il repository contiene per ora solo la specifica: **`SPEC.md` è il riferimento principale** e va letto prima di qualsiasi lavoro. L'Appendice A raccoglie le decisioni già prese con l'utente (non rimetterle in discussione); l'Appendice B è l'elenco delle aule reali ricavato da `references/PLANIMETRIE DADA 2026-2027.pdf`, da usare per il seed.
+Fase 1 (base) completata; prossima: fase 2 (prenotazioni singole). **`SPEC.md` è il riferimento principale** e va letto prima di qualsiasi lavoro. L'Appendice A raccoglie le decisioni già prese con l'utente (non rimetterle in discussione); l'Appendice B è l'elenco delle aule reali ricavato da `references/PLANIMETRIE DADA 2026-2027.pdf`, da usare per il seed.
 
 Dove la specifica non dice nulla: scegliere la soluzione più semplice e annotarla nel README, sezione "Scelte implementative".
 
@@ -12,19 +12,30 @@ Sviluppo per fasi (SPEC §13): un commit per ogni passo significativo, test verd
 
 ## Comandi
 
-Il progetto non è ancora inizializzato. Comandi previsti dalla specifica (aggiornare questa sezione quando esisteranno davvero):
+- `npm run dev` — sviluppo con SQLite (`prisma/dev.db`)
+- `npm run typecheck` — `next typegen` + `tsc` (i tipi globali `PageProps`/`LayoutProps` vengono da `next typegen`)
+- `npm run lint`
+- `npm test` — Vitest (unit + integrazione); singolo file: `npx vitest run tests/unit/permissions.test.ts`; per nome: `npx vitest run -t "testo"`
+- `npm run test:e2e` — Playwright; ricrea `prisma/e2e.db` e avvia l'app sulla porta 3200 (non usare `next dev` in contemporanea sulla stessa cartella)
+- `npm run db:migrate` (migrate dev), `npm run db:seed`, `npm run db:reset`
+- Dopo modifiche a `schema.prisma`: `npm run db:migrate` e poi `npx prisma generate` (Prisma 7 non rigenera il client da solo dopo `migrate dev`)
 
-- `npm run dev` — sviluppo con SQLite
-- `docker compose up` — app + PostgreSQL + reverse proxy HTTPS
-- Vitest per gli unit test (logica in `/lib/booking`), Playwright per gli e2e
+## Stack e versioni (attenzione: più recenti dei dati di addestramento)
 
-## Stack
+- **Next.js 16**: il middleware si chiama `proxy.ts`; la documentazione aggiornata è in `node_modules/next/dist/docs/` (vedi `AGENTS.md`). `cacheComponents` è volutamente disattivato. `forbidden()` è abilitato con `experimental.authInterrupts`.
+- **Prisma 7**: generator `prisma-client` con output in `lib/generated/prisma` (import da `@/lib/generated/prisma/client` o `/enums`), URL del DB in `prisma.config.ts`, driver adapter `@prisma/adapter-better-sqlite3` (vedi `lib/prisma-client.ts`). Preview feature `partialIndexes` attiva.
+- **Auth.js v5** (beta) con provider Credentials e sessione JWT; argon2id via `@node-rs/argon2`; Zod 4; Tailwind 4; date-fns + date-fns-tz.
 
-Next.js (App Router) + TypeScript strict, Prisma (SQLite in dev, PostgreSQL in prod), Auth.js con provider Credentials, argon2id, Zod lato client e server, Tailwind, date-fns + date-fns-tz.
+## Test
+
+- I moduli che importano `server-only` funzionano in Vitest grazie a un alias verso uno stub (`vitest.config.mts`).
+- I test di integrazione creano un DB SQLite temporaneo con `createTestDatabase()` (`tests/support/test-db.ts`); `lib/db.ts` legge `DATABASE_URL` all'import, quindi va impostata prima di un `import()` dinamico (vedi `tests/integration/login.test.ts`).
 
 ## Architettura e invarianti da rispettare
 
 - **Logica di dominio pura in `/lib/booking`**: occorrenze, conflitti, chiusure, annullamenti "da qui in poi", limite settimanale, stato iniziale `PENDING`/`ACTIVE`. Niente accesso a DB o UI lì dentro: è la parte testata a fondo.
+- **Autorizzazione**: ogni pagina e Server Action chiama `requireUser()` / `requireRole()` da `lib/auth/session.ts`, che rilegge l'utente dal DB a ogni richiesta (il JWT contiene solo l'id). `proxy.ts` fa solo redirect al login e CSP: non è un controllo di permessi.
+- **Date di calendario come stringhe `YYYY-MM-DD`** (ora di Roma) e orari `HH:mm`; helper in `lib/dates.ts`. `DateTime` solo per istanti.
 - **Una riga `Booking` per aula + data + fascia.** Le prenotazioni multi-fascia e le serie sono raggruppate solo nell'interfaccia.
 - **Anti doppia prenotazione a livello di database**: indice univoco parziale su (`roomId`, `date`, `timeSlotId`) per `status IN ('ACTIVE','PENDING')`. Il controllo applicativo non basta; la creazione avviene in un'unica transazione.
 - **Le lezioni curricolari sono prenotazioni**: `BookingSeries`/`Booking` con `kind = LESSON`, bloccano lo slot come le altre, gestite solo da STAFF/ADMIN. Un'aula con lezione non è mai prenotabile (modello DADA).
