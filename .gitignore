@@ -1,4 +1,5 @@
 __pycache__/ 
 .venv/ 
 .env 
-dati/.DS_Store
+dati/
+.DS_Store
