@@ -3,9 +3,10 @@ import type { SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };
 
-function Icon({ size = 16, strokeWidth = 2, children, ...props }: IconProps) {
+function Icon({ size = 16, strokeWidth = 2, className = "", children, ...props }: IconProps) {
   return (
     <svg
+      className={`shrink-0 ${className}`.trim()}
       width={size}
       height={size}
       viewBox="0 0 24 24"

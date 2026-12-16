@@ -1,7 +1,8 @@
 // Stato di un'aula in una fascia: colore + icona + testo (SPEC §6.1, accessibilità).
+import type { RoomState } from "@/lib/booking/status";
 import { BookIcon, CheckIcon, ClockIcon, LockIcon, PersonIcon } from "./icons";
 
-export type RoomState = "free" | "lesson" | "busy" | "pending" | "off";
+export type { RoomState };
 
 const STATES: Record<RoomState, { label: string; className: string; Icon: typeof CheckIcon }> = {
   free: { label: "Libera", className: "bg-free-bg text-free-ink border-free-line border-solid", Icon: CheckIcon },

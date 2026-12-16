@@ -6,7 +6,10 @@
 //   SEED_DEMO_PASSWORD   password degli utenti di prova (default: "prova-delpozzo")
 //   SEED_DEMO_USERS      "false" per non creare gli utenti di prova (es. in produzione)
 import "dotenv/config";
+import { randomUUID } from "node:crypto";
 import { createPrismaClient } from "../lib/prisma-client";
+import { addDays, closureOn, parseDaysOfWeek, slotsForDate } from "../lib/booking/calendar";
+import { todayInRome } from "../lib/dates";
 import { generateTemporaryPassword, hashPassword } from "../lib/auth/password";
 import { BUILDINGS, CLASSES, CLOSURES, DEMO_USERS, DISCIPLINES, SETTINGS, TIME_SLOTS } from "./seed-data";
 
@@ -125,12 +128,89 @@ async function seedSpaces() {
   console.log(`  Spazi: ${BUILDINGS.length} edifici, ${roomCount} aule.`);
 }
 
+// Prenotazioni di esempio nei prossimi giorni di scuola, solo con gli utenti di prova
+// e solo se il DB non ha ancora prenotazioni. Le lezioni qui sono righe singole
+// (kind = LESSON): le serie arriveranno con le fasi 3–4.
+async function seedDemoBookings() {
+  if (process.env.SEED_DEMO_USERS === "false") return;
+  if ((await prisma.booking.count()) > 0) return;
+
+  const [users, rooms, classes, slotRows, closures, settings] = await Promise.all([
+    prisma.user.findMany({ where: { username: { in: DEMO_USERS.map((u) => u.username) } } }),
+    prisma.room.findMany({ where: { code: { in: ["01SI", "02SI", "03SI", "12SI", "79L1"] } } }),
+    prisma.schoolClass.findMany(),
+    prisma.timeSlot.findMany(),
+    prisma.closureDay.findMany(),
+    prisma.settings.findUniqueOrThrow({ where: { id: 1 } }),
+  ]);
+  const user = (username: string) => users.find((u) => u.username === username);
+  const room = (code: string) => rooms.find((r) => r.code === code);
+  const classId = (name: string) => classes.find((c) => c.name === name)?.id ?? null;
+  const slots = slotRows.map((s) => ({ ...s, daysOfWeek: parseDaysOfWeek(s.daysOfWeek) }));
+  const staff = user("staff");
+  if (!staff || rooms.length < 5) return;
+
+  // I primi tre giorni di scuola a partire da domani (o dall'inizio dell'anno scolastico).
+  const days: string[] = [];
+  let day = [addDays(todayInRome(), 1), settings.schoolYearStart].sort()[1];
+  while (days.length < 3 && day <= settings.schoolYearEnd) {
+    if (slotsForDate(slots, day).length > 0 && !closureOn(closures, day)) days.push(day);
+    day = addDays(day, 1);
+  }
+  if (days.length === 0) return;
+
+  type Demo = {
+    day: number;
+    room: string;
+    orders: number[];
+    owner: string;
+    kind?: "LESSON";
+    status?: "PENDING";
+    className: string | null;
+    purpose: string | null;
+  };
+  const demo: Demo[] = [
+    { day: 0, room: "01SI", orders: [3, 4], owner: "m.rossi", className: "3A INF", purpose: "Esercitazione di programmazione" },
+    { day: 0, room: "02SI", orders: [1, 2], owner: "l.bianchi", kind: "LESSON", className: "4A INF", purpose: null },
+    { day: 0, room: "03SI", orders: [2], owner: "g.verdi", className: "3A CHI", purpose: "Verifica al computer" },
+    { day: 0, room: "79L1", orders: [5], owner: "l.bianchi", status: "PENDING", className: "5A INF", purpose: "Esperienza di laboratorio" },
+    { day: 1, room: "12SI", orders: [1, 2, 3], owner: "g.verdi", kind: "LESSON", className: "1A INF", purpose: null },
+    { day: 1, room: "01SI", orders: [5, 6], owner: "l.bianchi", className: "4A INF", purpose: "Lavoro di gruppo" },
+    { day: 2, room: "02SI", orders: [4], owner: "m.rossi", className: "5A INF", purpose: "Simulazione seconda prova" },
+  ];
+
+  let count = 0;
+  for (const item of demo) {
+    const date = days[item.day];
+    const owner = user(item.owner);
+    const target = room(item.room);
+    if (!date || !owner || !target) continue;
+    const daySlots = slotsForDate(slots, date).filter((s) => item.orders.includes(s.order));
+    const batchId = randomUUID();
+    await prisma.booking.createMany({
+      data: daySlots.map((slot) => ({
+        kind: item.kind ?? "BOOKING",
+        roomId: target.id,
+        timeSlotId: slot.id,
+        date,
+        ownerId: owner.id,
+        createdById: item.kind === "LESSON" ? staff.id : owner.id,
+        batchId,
+        classId: item.className ? classId(item.className) : null,
+        purpose: item.purpose,
+        status: item.status ?? "ACTIVE",
+      })),
+    });
+    count += daySlots.length;
+  }
+  console.log(`  Prenotazioni di esempio: ${count} ore tra ${days.map((d) => d.split("-").reverse().join("/")).join(", ")}.`);
+}
+
 async function main() {
   await seedUsers();
   await seedCalendar();
   await seedSpaces();
-  // Prenotazioni, serie, lezioni e richieste in attesa di esempio si aggiungono
-  // con le fasi che introducono la relativa logica (2–5).
+  await seedDemoBookings();
   console.log("  Seed completato.");
 }
 

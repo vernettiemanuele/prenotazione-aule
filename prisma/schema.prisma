@@ -271,6 +271,8 @@ model Booking {
   ownerId            String
   createdById        String
   seriesId           String?
+  // Righe create con la stessa richiesta (es. 3ª e 4ª ora): mostrate e annullate insieme.
+  batchId            String?
   classId            String?
   classNote          String?
   purpose            String?
@@ -297,6 +299,7 @@ model Booking {
   @@index([date, timeSlotId])
   @@index([ownerId, date])
   @@index([seriesId])
+  @@index([batchId])
 }
 
 // ---------------------------------------------------------------------------

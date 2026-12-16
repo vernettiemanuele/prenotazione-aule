@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stato del progetto
 
-Fase 1 (base) completata; prossima: fase 2 (prenotazioni singole). **`SPEC.md` è il riferimento principale** e va letto prima di qualsiasi lavoro. L'Appendice A raccoglie le decisioni già prese con l'utente (non rimetterle in discussione); l'Appendice B è l'elenco delle aule reali ricavato da `references/PLANIMETRIE DADA 2026-2027.pdf`, da usare per il seed.
+Fasi 1 (base), 1b (grafica) e 2 (prenotazioni singole) completate; prossima: fase 3 (prenotazioni ricorrenti). **`SPEC.md` è il riferimento principale** e va letto prima di qualsiasi lavoro. L'Appendice A raccoglie le decisioni già prese con l'utente (non rimetterle in discussione); l'Appendice B è l'elenco delle aule reali ricavato da `references/PLANIMETRIE DADA 2026-2027.pdf`, da usare per il seed.
 
 Dove la specifica non dice nulla: scegliere la soluzione più semplice e annotarla nel README, sezione "Scelte implementative".
 
@@ -16,7 +16,7 @@ Sviluppo per fasi (SPEC §13): un commit per ogni passo significativo, test verd
 - `npm run typecheck` — `next typegen` + `tsc` (i tipi globali `PageProps`/`LayoutProps` vengono da `next typegen`)
 - `npm run lint`
 - `npm test` — Vitest (unit + integrazione); singolo file: `npx vitest run tests/unit/permissions.test.ts`; per nome: `npx vitest run -t "testo"`
-- `npm run test:e2e` — Playwright; ricrea `prisma/e2e.db` e avvia l'app sulla porta 3200 (non usare `next dev` in contemporanea sulla stessa cartella)
+- `npm run test:e2e` — Playwright; ricrea `prisma/e2e.db` e avvia l'app sulla porta 3200 con build in `.next-e2e`, quindi può girare accanto a `npm run dev`
 - `npm run db:migrate` (migrate dev), `npm run db:seed`, `npm run db:reset`
 - Dopo modifiche a `schema.prisma`: `npm run db:migrate` e poi `npx prisma generate` (Prisma 7 non rigenera il client da solo dopo `migrate dev`)
 
@@ -33,7 +33,8 @@ Sviluppo per fasi (SPEC §13): un commit per ogni passo significativo, test verd
 
 ## Architettura e invarianti da rispettare
 
-- **Logica di dominio pura in `/lib/booking`**: occorrenze, conflitti, chiusure, annullamenti "da qui in poi", limite settimanale, stato iniziale `PENDING`/`ACTIVE`. Niente accesso a DB o UI lì dentro: è la parte testata a fondo.
+- **Logica di dominio pura in `/lib/booking`**: occorrenze, conflitti, chiusure, annullamenti "da qui in poi", limite settimanale, stato iniziale `PENDING`/`ACTIVE`. Niente accesso a DB o UI lì dentro: è la parte testata a fondo. Il codice che usa Prisma (servizi transazionali e letture per le pagine) va in `/lib/server`.
+- **Gruppi di righe**: le ore prenotate insieme condividono `Booking.batchId`; l'interfaccia raggruppa con `groupBookings`.
 - **Autorizzazione**: ogni pagina e Server Action chiama `requireUser()` / `requireRole()` da `lib/auth/session.ts`, che rilegge l'utente dal DB a ogni richiesta (il JWT contiene solo l'id). `proxy.ts` fa solo redirect al login e CSP: non è un controllo di permessi.
 - **Date di calendario come stringhe `YYYY-MM-DD`** (ora di Roma) e orari `HH:mm`; helper in `lib/dates.ts`. `DateTime` solo per istanti.
 - **Una riga `Booking` per aula + data + fascia.** Le prenotazioni multi-fascia e le serie sono raggruppate solo nell'interfaccia.
@@ -46,6 +47,8 @@ Sviluppo per fasi (SPEC §13): un commit per ogni passo significativo, test verd
 - **Le modifiche di configurazione che toccano prenotazioni esistenti** (chiusure, aule disattivate, fasce, import orario) passano sempre da anteprima + annullamento in blocco confermato (SPEC §6.8).
 
 ## Convenzioni
+
+- Interfaccia: usare i componenti di `components/ui.tsx` (Button, ButtonLink, TextField, SelectField, Alert, Card, PageHeader), `StatusBadge` per gli stati delle aule e i token di colore di `app/globals.css`; niente colori Tailwind generici.
 
 - Codice (entità, campi, identificatori) in inglese; interfaccia interamente in italiano, date `gg/mm/aaaa`, settimana da lunedì.
 - Route delle pagine in italiano (`/disponibilita`, `/prenotazioni`, `/approvazioni`, `/orario`, `/admin/...`).

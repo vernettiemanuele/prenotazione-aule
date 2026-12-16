@@ -1,0 +1,201 @@
+// Letture per le pagine di disponibilità e prenotazioni.
+import "server-only";
+import { prisma } from "@/lib/db";
+import type { Role, RoomType } from "@/lib/generated/prisma/enums";
+import { canActorBook, roomState, type RoomState } from "@/lib/booking/status";
+import { groupBookings } from "@/lib/booking/grouping";
+import { canCancelSlot } from "@/lib/booking/rules";
+import { todayInRome } from "@/lib/dates";
+import { slotEndInstant } from "@/lib/booking/calendar";
+
+const OCCUPYING = ["ACTIVE", "PENDING"] as const;
+
+const occupantSelect = {
+  kind: true,
+  status: true,
+  purpose: true,
+  classNote: true,
+  owner: { select: { id: true, displayName: true } },
+  schoolClass: { select: { name: true } },
+} as const;
+
+export type Occupant = {
+  kind: "BOOKING" | "LESSON";
+  status: string;
+  purpose: string | null;
+  className: string | null;
+  ownerId: string;
+  ownerName: string;
+};
+
+function toOccupant(b: {
+  kind: "BOOKING" | "LESSON";
+  status: string;
+  purpose: string | null;
+  classNote: string | null;
+  owner: { id: string; displayName: string };
+  schoolClass: { name: string } | null;
+}): Occupant {
+  return {
+    kind: b.kind,
+    status: b.status,
+    purpose: b.purpose,
+    className: b.schoolClass?.name ?? b.classNote,
+    ownerId: b.owner.id,
+    ownerName: b.owner.displayName,
+  };
+}
+
+function equipmentList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+export type AvailabilityFilters = {
+  buildingId?: string;
+  type?: RoomType;
+  minCapacity?: number;
+  onlyFree?: boolean;
+};
+
+export type AvailabilityRow = {
+  id: string;
+  code: string;
+  name: string;
+  type: RoomType;
+  capacity: number | null;
+  equipment: string[];
+  buildingName: string;
+  floorLabel: string;
+  requiresApproval: boolean;
+  reserved: boolean;
+  state: RoomState;
+  canBook: boolean;
+  occupant: Occupant | null;
+  notes: string | null;
+};
+
+/** Stato di tutte le aule in una data e fascia, con i filtri della pagina di disponibilità. */
+export async function getAvailability(params: {
+  date: string;
+  timeSlotId: string;
+  closed: boolean;
+  role: Role;
+  filters: AvailabilityFilters;
+}): Promise<AvailabilityRow[]> {
+  const { date, timeSlotId, closed, role, filters } = params;
+  const [rooms, bookings] = await Promise.all([
+    prisma.room.findMany({
+      where: {
+        active: true,
+        ...(filters.type ? { type: filters.type } : {}),
+        ...(filters.minCapacity ? { capacity: { gte: filters.minCapacity } } : {}),
+        ...(filters.buildingId ? { floor: { buildingId: filters.buildingId } } : {}),
+      },
+      include: { floor: { include: { building: true } } },
+    }),
+    prisma.booking.findMany({
+      where: { date, timeSlotId, status: { in: [...OCCUPYING] } },
+      select: { roomId: true, ...occupantSelect },
+    }),
+  ]);
+  const byRoom = new Map(bookings.map((b) => [b.roomId, b]));
+
+  const rows = rooms.map((room): AvailabilityRow => {
+    const booking = byRoom.get(room.id) ?? null;
+    const state = roomState({ room, booking, closed });
+    return {
+      id: room.id,
+      code: room.code,
+      name: room.name,
+      type: room.type,
+      capacity: room.capacity,
+      equipment: equipmentList(room.equipment),
+      buildingName: room.floor.building.name,
+      floorLabel: room.floor.label,
+      requiresApproval: room.requiresApproval,
+      reserved: room.bookingPolicy === "STAFF_ONLY",
+      state,
+      canBook: canActorBook(state, room.bookingPolicy, role),
+      occupant: booking ? toOccupant(booking) : null,
+      notes: room.notes,
+    };
+  });
+
+  // Ordine: edificio, piano, codice.
+  const sortKey = (r: (typeof rooms)[number]) =>
+    `${String(r.floor.building.order).padStart(3, "0")}-${String(r.floor.order).padStart(3, "0")}-${r.code}`;
+  const order = new Map(rooms.map((r) => [r.id, sortKey(r)]));
+  rows.sort((a, b) => order.get(a.id)!.localeCompare(order.get(b.id)!));
+
+  return filters.onlyFree ? rows.filter((r) => r.state === "free") : rows;
+}
+
+/** Occupazione di un'aula, fascia per fascia, in una data (per il form di prenotazione). */
+export async function getRoomOccupancy(roomId: string, date: string) {
+  const bookings = await prisma.booking.findMany({
+    where: { roomId, date, status: { in: [...OCCUPYING] } },
+    select: { timeSlotId: true, ...occupantSelect },
+  });
+  return new Map(bookings.map((b) => [b.timeSlotId, toOccupant(b)]));
+}
+
+export async function getRoomForBooking(roomId: string) {
+  const room = await prisma.room.findUnique({
+    where: { id: roomId },
+    include: { floor: { include: { building: true } } },
+  });
+  return room ? { ...room, equipment: equipmentList(room.equipment) } : null;
+}
+
+export function getActiveClasses() {
+  return prisma.schoolClass.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+}
+
+export function getActiveTeachers() {
+  return prisma.user.findMany({
+    where: { active: true },
+    orderBy: { displayName: "asc" },
+    select: { id: true, displayName: true, role: true },
+  });
+}
+
+export function getBuildings() {
+  return prisma.building.findMany({ orderBy: { order: "asc" }, select: { id: true, name: true } });
+}
+
+/**
+ * Prenotazioni dell'utente, raggruppate.
+ * "active": attive o in attesa non ancora terminate; "history": terminate, annullate o rifiutate.
+ */
+export async function getMyBookings(userId: string, view: "active" | "history", now: Date = new Date()) {
+  const today = todayInRome(now);
+  const rows = await prisma.booking.findMany({
+    where: {
+      ownerId: userId,
+      kind: "BOOKING",
+      ...(view === "active"
+        ? { status: { in: [...OCCUPYING] }, date: { gte: today } }
+        : { OR: [{ status: { in: ["CANCELLED", "REJECTED"] } }, { date: { lte: today } }] }),
+    },
+    include: {
+      timeSlot: true,
+      room: { include: { floor: { include: { building: true } } } },
+      schoolClass: { select: { name: true } },
+      cancelledBy: { select: { id: true, displayName: true } },
+      createdBy: { select: { id: true, displayName: true } },
+    },
+  });
+
+  const isOccupying = (status: string) => (OCCUPYING as readonly string[]).includes(status);
+  const groups = groupBookings(rows).map((group) => {
+    const occupying = group.rows.every((r) => isOccupying(r.status));
+    return {
+      ...group,
+      upcoming: occupying && slotEndInstant(group.date, group.last.timeSlot.endTime) > now,
+      // Un gruppo in corso (3ª già iniziata, 4ª no) resta annullabile per le ore successive.
+      cancellable: group.rows.some((r) => isOccupying(r.status) && canCancelSlot(r.date, r.timeSlot.startTime, now)),
+    };
+  });
+
+  return view === "active" ? groups.filter((g) => g.upcoming) : groups.filter((g) => !g.upcoming).reverse();
+}
