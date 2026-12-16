@@ -15,6 +15,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Cache Components disattivato: quasi tutte le pagine dipendono dall'utente e vanno
   // comunque renderizzate per richiesta (vedi README, "Scelte implementative").
+  // Cartella di build separata per i test e2e, così possono girare accanto a `npm run dev`.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   serverExternalPackages: ["@node-rs/argon2", "better-sqlite3"],
   experimental: {

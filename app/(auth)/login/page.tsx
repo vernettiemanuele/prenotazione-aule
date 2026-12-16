@@ -13,12 +13,15 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (await getCurrentUser()) redirect(target);
 
   return (
-    <>
-      <h1 className="mb-4 text-xl font-semibold">Prenotazione aule</h1>
+    <div className="flex flex-col gap-6">
+      <div>
+        <h1 className="text-[28px] font-bold">Accedi</h1>
+        <p className="mt-1.5 text-[15px] text-muted">Usa le credenziali ricevute dalla scuola.</p>
+      </div>
       <LoginForm callbackUrl={target} />
-      <p className="mt-4 text-sm text-slate-600">
-        Non hai le credenziali o le hai dimenticate? Rivolgiti all&apos;amministratore del sistema.
+      <p className="text-sm leading-relaxed text-muted">
+        Credenziali dimenticate? Rivolgiti alla segreteria o all&apos;amministratore del sistema.
       </p>
-    </>
+    </div>
   );
 }

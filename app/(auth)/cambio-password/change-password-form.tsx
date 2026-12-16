@@ -2,14 +2,14 @@
 
 import { useActionState } from "react";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password-policy";
-import { Alert, TextField, primaryButton } from "@/components/ui";
+import { Alert, Button, TextField } from "@/components/ui";
 import { changePasswordAction, type ChangePasswordState } from "./actions";
 
 export function ChangePasswordForm() {
   const [state, formAction, pending] = useActionState<ChangePasswordState, FormData>(changePasswordAction, {});
 
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    <form action={formAction} className="flex flex-col gap-4" noValidate>
       {state.error ? <Alert kind="error">{state.error}</Alert> : null}
       <TextField
         label="Password attuale"
@@ -37,9 +37,9 @@ export function ChangePasswordForm() {
         required
         errors={state.fieldErrors?.confirmPassword}
       />
-      <button type="submit" className={`${primaryButton} w-full`} disabled={pending}>
+      <Button type="submit" size="lg" className="w-full" disabled={pending}>
         {pending ? "Salvataggio…" : "Cambia password"}
-      </button>
+      </Button>
     </form>
   );
 }

@@ -11,26 +11,22 @@ export default async function ChangePasswordPage() {
   const user = await requireUser({ allowPendingPasswordChange: true });
 
   return (
-    <>
-      <h1 className="mb-4 text-xl font-semibold">Cambio password</h1>
+    <div className="flex flex-col gap-6">
+      <h1 className="text-[28px] font-bold">Cambio password</h1>
       {user.mustChangePassword ? (
-        <div className="mb-4">
-          <Alert kind="info">
-            Ciao {user.displayName}: prima di continuare devi scegliere una nuova password.
-          </Alert>
-        </div>
+        <Alert kind="info">Ciao {user.displayName}: prima di continuare devi scegliere una nuova password.</Alert>
       ) : null}
       <ChangePasswordForm />
-      <div className="mt-4 flex items-center justify-between text-sm">
+      <div className="flex items-center justify-between text-sm">
         {user.mustChangePassword ? (
           <span />
         ) : (
-          <Link href="/" className="text-blue-700 underline">
+          <Link href="/disponibilita" className="font-semibold text-brand-700 hover:underline">
             Annulla
           </Link>
         )}
-        <LogoutButton className="text-blue-700 underline" />
+        <LogoutButton className="font-semibold text-brand-700 hover:underline" />
       </div>
-    </>
+    </div>
   );
 }

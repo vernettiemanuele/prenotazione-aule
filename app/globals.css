@@ -1,7 +1,49 @@
 @import "tailwindcss";
 
+/*
+ * Token grafici (bozze approvate: "sobrio e istituzionale").
+ * Un solo accento blu, fondo grigio chiarissimo, stati sempre con colore + icona + testo.
+ */
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+
+  /* Blu istituto */
+  --color-brand-50: #e7ecf5;
+  --color-brand-100: #c9d4e8;
+  --color-brand-700: #1f3a68;
+  --color-brand-800: #172c50;
+
+  /* Neutri */
+  --color-ink: #1a2230;
+  --color-ink-soft: #3c4656;
+  --color-muted: #556070;
+  --color-line: #d8dde5;
+  --color-line-soft: #e6e9ee;
+  --color-control: #b9c1cd;
+  --color-ground: #f5f6f8;
+  --color-subtle: #f0f2f5;
+
+  /* Azioni distruttive */
+  --color-danger: #a3271a;
+  --color-danger-ink: #8c2318;
+  --color-danger-line: #c2493b;
+
+  /* Stati delle aule */
+  --color-free-bg: #e3f1e7;
+  --color-free-ink: #17572e;
+  --color-free-line: #b7dcc2;
+  --color-busy-bg: #fbe8e6;
+  --color-busy-ink: #8c2318;
+  --color-busy-line: #f0c2bc;
+  --color-lesson-bg: #e9ecf2;
+  --color-lesson-ink: #33415a;
+  --color-lesson-line: #c9d0dc;
+  --color-pending-bg: #fdf1d8;
+  --color-pending-ink: #7a4a00;
+  --color-pending-line: #d9b25c;
+  --color-off-bg: #f1f2f4;
+  --color-off-ink: #4b5563;
+  --color-off-line: #d3d7de;
 }
 
 :root {
@@ -9,11 +51,11 @@
 }
 
 body {
-  @apply bg-slate-50 text-slate-900;
+  @apply bg-ground font-sans text-ink;
 }
 
 /* Focus sempre visibile per la navigazione da tastiera. */
 :focus-visible {
-  outline: 3px solid var(--color-blue-600);
+  outline: 3px solid var(--color-brand-700);
   outline-offset: 2px;
 }

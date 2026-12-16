@@ -11,7 +11,7 @@ async function login(page: Page, username: string, password: string) {
 test("senza login si viene mandati alla pagina di accesso", async ({ page }) => {
   await page.goto("/prenotazioni");
   await expect(page).toHaveURL(/\/login\?callbackUrl=%2Fprenotazioni/);
-  await expect(page.getByRole("heading", { name: "Prenotazione aule" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Accedi" })).toBeVisible();
 });
 
 test("credenziali errate mostrano un messaggio chiaro", async ({ page }) => {

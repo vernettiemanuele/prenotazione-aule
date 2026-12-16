@@ -28,9 +28,9 @@ export default async function AdminPage() {
     <ComingSoon title="Amministrazione" phase={7}>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {stats.map(([label, value]) => (
-          <div key={label} className="rounded-md border border-slate-200 bg-white p-3">
-            <dt className="text-sm text-slate-600">{label}</dt>
-            <dd className="text-2xl font-semibold">{value}</dd>
+          <div key={label} className="rounded-lg border border-line bg-white p-4">
+            <dt className="text-[13px] font-semibold text-muted">{label}</dt>
+            <dd className="mt-1 text-[28px] font-bold">{value}</dd>
           </div>
         ))}
       </dl>

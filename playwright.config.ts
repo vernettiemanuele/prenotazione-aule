@@ -29,6 +29,7 @@ export default defineConfig({
     timeout: 180_000,
     env: {
       DATABASE_URL,
+      NEXT_DIST_DIR: ".next-e2e",
       AUTH_SECRET: process.env.AUTH_SECRET ?? "segreto-solo-per-i-test-e2e-non-usare-in-produzione",
       SEED_ADMIN_PASSWORD: E2E_ADMIN_PASSWORD,
       SEED_DEMO_PASSWORD: E2E_DEMO_PASSWORD,

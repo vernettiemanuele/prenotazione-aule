@@ -2,12 +2,13 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { navItemsFor } from "@/lib/navigation";
+import { Brand } from "@/components/brand";
 import { LogoutButton } from "@/components/logout-button";
-import { NavLinks } from "@/components/nav-links";
+import { BottomNav, NavTabs } from "@/components/nav-links";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const items = navItemsFor(user.role).map(({ href, label }) => ({ href, label }));
+  const items = navItemsFor(user.role).map(({ href, label, shortLabel, icon }) => ({ href, label, shortLabel, icon }));
 
   return (
     <>
@@ -17,29 +18,30 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       >
         Vai al contenuto
       </a>
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2">
-          <Link href="/disponibilita" className="text-lg font-semibold text-slate-900">
-            Prenotazione aule
-          </Link>
-          <div className="flex items-center gap-3 text-sm">
-            <span>
-              <span className="font-medium">{user.displayName}</span>{" "}
-              <span className="text-slate-600">({ROLE_LABELS[user.role]})</span>
+      <header className="border-b border-line bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+          <Brand />
+          <div className="flex items-center gap-4 text-sm">
+            <span className="hidden sm:inline">
+              <span className="font-semibold">{user.displayName}</span>{" "}
+              <span className="text-muted">· {ROLE_LABELS[user.role]}</span>
             </span>
-            <Link href="/cambio-password" className="text-blue-700 underline">
+            <Link href="/cambio-password" className="text-brand-700 underline-offset-2 hover:underline">
               Password
             </Link>
-            <LogoutButton className="text-blue-700 underline" />
+            <LogoutButton className="text-brand-700 underline-offset-2 hover:underline" />
           </div>
         </div>
-        <nav aria-label="Menu principale" className="mx-auto max-w-6xl px-4 pb-2">
-          <NavLinks items={items} />
+        <nav aria-label="Menu principale" className="mx-auto hidden max-w-6xl px-4 sm:block sm:px-6">
+          <NavTabs items={items} />
         </nav>
       </header>
-      <main id="contenuto" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
+      <main id="contenuto" className="mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-6 sm:px-6 sm:pb-10 sm:pt-7">
         {children}
       </main>
+      <nav aria-label="Menu principale" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white sm:hidden">
+        <BottomNav items={items} />
+      </nav>
     </>
   );
 }
