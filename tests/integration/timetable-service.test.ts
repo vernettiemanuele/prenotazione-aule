@@ -62,7 +62,7 @@ describe("import CSV", () => {
     const parsed = await timetable.parseTimetableImport(
       ["aula;giorno;fascia;classe;docente", "L1;lun;1;4A INF;m.rossi", "XX;lun;1;4A INF;m.rossi", "L1;mar;2;5B INF;nessuno"].join("\n"),
     );
-    expect(parsed.lessons.map((l) => l.line)).toEqual([2]);
+    expect(parsed.lessons.map((l) => l.lines)).toEqual([[2]]);
     expect(parsed.errors.map((e) => e.line)).toEqual([3, 4]);
   });
 
@@ -113,6 +113,22 @@ describe("import CSV", () => {
   });
 });
 
+describe("lezioni abbinate e in compresenza", () => {
+  it("una cella con due classi e tre docenti: classNote, materia e docenti in compresenza", async () => {
+    await importCsv(
+      ["aula;giorno;fascia;classe;docente;materia", "L1;mar;1;4A INF + 1A ROB;l.bianchi, m.rossi, staff;FISICA", "LC;mer;2;;m.rossi;SICUREZZA"].join("\n"),
+    );
+    const physics = await prisma.bookingSeries.findFirstOrThrow({ where: { weekday: 2 }, include: { coTeachers: true } });
+    expect(physics).toMatchObject({ classId: null, classNote: "4A INF + 1A ROB", purpose: "FISICA", ownerId: ids.bianchi });
+    expect(physics.coTeachers.map((t) => t.id).sort()).toEqual([ids.rossi, ids.staff].sort());
+    expect(await prisma.schoolClass.findUnique({ where: { name: "1A ROB" } })).toMatchObject({ year: 1, track: "ROB" });
+    const row = await prisma.booking.findFirstOrThrow({ where: { seriesId: physics.id } });
+    expect(row).toMatchObject({ classNote: "4A INF + 1A ROB", purpose: "FISICA" });
+    const noClass = await prisma.bookingSeries.findFirstOrThrow({ where: { weekday: 3 } });
+    expect(noClass).toMatchObject({ classId: null, classNote: null, purpose: "SICUREZZA" });
+  });
+});
+
 describe("editor a griglia", () => {
   it("modifica solo le celle selezionate", async () => {
     await importCsv(["L1;lun;1;4A INF;m.rossi", "L1;lun;2;4A INF;m.rossi"].join("\n"));
@@ -124,7 +140,7 @@ describe("editor a griglia", () => {
     // Riassegna la cella a un'altra classe.
     await timetable.applyTimetableChange(
       staff(),
-      { fromDate: FROM, scope: { kind: "cells", cells: [cell] }, lessons: [{ ...cell, classId: null, className: "5a inf", teacherId: ids.bianchi }] },
+      { fromDate: FROM, scope: { kind: "cells", cells: [cell] }, lessons: [{ ...cell, classNames: ["5a inf"], teacherIds: [ids.bianchi], subject: null }] },
       { source: "grid" },
       NOW,
     );

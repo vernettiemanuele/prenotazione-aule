@@ -60,6 +60,7 @@ Gli utenti di prova non vanno creati in produzione: `SEED_DEMO_USERS=false`.
 | `npm run db:seed` | Carica i dati di esempio |
 | `npm run db:reset` | Cancella e ricrea il database (poi rieseguire il seed) |
 | `npm run db:studio` | Interfaccia grafica sul database |
+| `npm run import:utenti -- dati/docenti.csv` | Crea gli utenti da un CSV `username;nome;email;ruolo` (vedi sotto) |
 
 Per i test E2E, Playwright ricrea da zero un database separato (`prisma/e2e.db`) e avvia l'app sulla porta 3200, quindi non tocca i dati di sviluppo.
 
@@ -103,7 +104,17 @@ Punti in cui la specifica non diceva nulla, o in cui è servita una decisione te
 - **Form di prenotazione.** È inviato via JavaScript (`startTransition`) invece che con `<form action>`: React azzererebbe il form dopo ogni risposta, compresi i campi controllati, mentre il riepilogo della ricorrente va confermato con gli stessi dati.
 - **Lezioni curricolari.** Ogni lezione è una `BookingSeries` di tipo `LESSON` con una sola fascia (aula + giorno + fascia), dalla data di validità all'ultimo giorno di lezione, con le righe `Booking` già create per ogni data (chiusure saltate). Una cella per serie rende semplice sostituire o liberare singole ore.
 - **Modifiche dell'orario.** Editor a griglia e import CSV usano la stessa operazione: "sostituisci queste celle (o tutto l'orario) dal giorno X". Le lezioni in corso finiscono il giorno prima, quelle che non erano ancora iniziate vengono annullate, le date passate restano. Si può modificare solo da domani in poi. L'anteprima mostra lezioni create e sostituite, classi nuove e prenotazioni in conflitto. Queste vengono annullate in blocco con un motivo obbligatorio, visibile ai docenti (SPEC §6.8).
-- **Import CSV.** Separatore `;` (accettati anche tabulazione e virgola). Giorno come `lun`…`ven` o nome completo, fascia come numero o etichetta, docente come username o email. Se anche una sola riga è in errore l'import non viene eseguito: si correggono le righe indicate e si riprova. Importare solo una parte dell'orario lo sostituirebbe con un orario incompleto.
+- **Import CSV.** Colonne `aula;giorno;fascia;classe;docente;materia`, con la materia facoltativa. Separatore `;` (accettati anche tabulazione e virgola). Giorno come `lun`…`ven` o nome completo, fascia come numero o etichetta, docente come username o email. Formati particolari:
+  - classi abbinate separate da `+`;
+  - docenti in compresenza separati da `,`;
+  - classe vuota per attività senza classe;
+  - più righe sulla stessa aula, giorno e fascia vengono unite. Se anche una sola riga è in errore l'import non viene eseguito: si correggono le righe indicate e si riprova. Importare solo una parte dell'orario lo sostituirebbe con un orario incompleto.
+- **Lezioni abbinate e in compresenza.** In una cella di lezione:
+  - **Docenti.** Il primo docente è il titolare (`ownerId`), gli altri stanno in `BookingSeries.coTeachers` e compaiono in disponibilità e nell'orario.
+  - **Classi.** Con una sola classe si usa `classId`. Con le classi abbinate (es. fisica, "1A INF + 1A ROB") i nomi vanno in `classNote`, perché il modello ha una sola classe per prenotazione.
+  - **Materia.** Va in `purpose`.
+- **Orario reale.** Le fasce del seed sono quelle dell'orario 2026/27: 8 ore, con intervallo 10:40–10:55 e pausa pranzo 13:35–13:55. L'orario della scuola (esportato in PDF dal software dell'orario) è stato convertito nei file `dati/docenti.csv` e `dati/orario.csv`. La cartella `dati/` è esclusa da git perché contiene nomi di persone. Si caricano con `npm run import:utenti -- dati/docenti.csv` e poi da Orario › Importa CSV. Le palestre (non presenti tra le aule), il ricevimento genitori e le ore a disposizione non sono lezioni in aula e non vengono importati.
+- **Utenti da CSV (provvisorio, fino all'area admin della fase 7).** `npm run import:utenti` salta gli username già presenti e richiede il cambio password al primo accesso. Le password temporanee generate finiscono in `<file>-password.csv`, accanto al CSV (anche questo in `dati/`, mai in git). Con `--password X` tutti ricevono la stessa password: va usato solo in sviluppo.
 - **Classi.** Le gestiscono staff e admin dalla sezione Orario (`/orario/classi`): aggiunta e disattivazione. I nomi sono normalizzati in maiuscolo con spazi singoli ("4a  inf" → "4A INF"). Dall'editor a griglia si può scrivere una classe nuova, che viene creata alla conferma.
 - **Codice server.** Le regole pure stanno in `lib/booking` (nessun accesso al DB). Le operazioni e le letture che usano Prisma stanno in `lib/server` (`booking-service.ts`, `series-service.ts`, `timetable-service.ts` e le relative letture).
 - **Test end-to-end.** Playwright avvia un proprio server sulla porta 3200, con cartella di build `.next-e2e` (variabile `NEXT_DIST_DIR`) e database `prisma/e2e.db`. Può quindi girare mentre `npm run dev` è attivo.

@@ -8,7 +8,7 @@ import { gridAction, type TimetableFormState } from "./actions";
 import { TimetablePreviewPanel } from "./preview-panel";
 
 type Slot = { id: string; label: string; startTime: string; endTime: string; daysOfWeek: number[] };
-type Cell = { className: string | null; teacherName: string; startDate: string };
+type Cell = { className: string | null; subject: string | null; teacherName: string; startDate: string };
 
 type Props = {
   roomId: string;
@@ -50,8 +50,9 @@ export function TimetableEditor(props: Props) {
     <form
       className="flex flex-col gap-5"
       noValidate
-      onChange={() => {
-        if (preview) setDismissed(state);
+      onChange={(e) => {
+        // Il motivo si scrive dentro l'anteprima: non deve chiuderla.
+        if (preview && (e.target as unknown as HTMLInputElement).name !== "reason") setDismissed(state);
       }}
       onSubmit={(e) => {
         e.preventDefault();
@@ -130,7 +131,10 @@ export function TimetableEditor(props: Props) {
                         </span>
                         {cell ? (
                           <>
-                            <span className="font-semibold text-lesson-ink">{cell.className ?? "Lezione"}</span>
+                            <span className="font-semibold text-lesson-ink">{cell.className ?? cell.subject ?? "Lezione"}</span>
+                            {cell.className && cell.subject ? (
+                              <span className="text-[12px] text-lesson-ink">{cell.subject}</span>
+                            ) : null}
                             <span className="text-[12px] text-ink-soft">{cell.teacherName}</span>
                             {cell.startDate > props.fromDate ? (
                               <span className="text-[11px] text-muted">dal {formatDateIt(cell.startDate)}</span>
@@ -159,14 +163,30 @@ export function TimetableEditor(props: Props) {
           Le modifiche valgono dal {formatDateIt(props.fromDate)} fino all&apos;ultimo giorno di lezione.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="Classe" name="className" list="elenco-classi" maxLength={40} placeholder="Es. 4A INF" hint="Se non esiste viene creata." />
+          <TextField
+            label="Classe"
+            name="className"
+            list="elenco-classi"
+            maxLength={60}
+            placeholder="Es. 4A INF"
+            hint="Classi abbinate: «1A INF + 1A ROB». Vuoto per attività senza classe. Le classi nuove vengono create."
+          />
           <datalist id="elenco-classi">
             {props.classes.map((c) => (
               <option key={c} value={c} />
             ))}
           </datalist>
-          <SelectField label="Docente" name="teacherId" defaultValue="">
+          <TextField label="Materia (facoltativa)" name="subject" maxLength={60} placeholder="Es. Informatica" />
+          <SelectField label="Docente" name="teacherIds" defaultValue="">
             <option value="">Scegli il docente…</option>
+            {props.teachers.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.displayName}
+              </option>
+            ))}
+          </SelectField>
+          <SelectField label="In compresenza (facoltativo)" name="teacherIds" defaultValue="">
+            <option value="">Nessuno</option>
             {props.teachers.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.displayName}

@@ -40,7 +40,8 @@ Sviluppo per fasi (SPEC §13): un commit per ogni passo significativo, test verd
 - **Date di calendario come stringhe `YYYY-MM-DD`** (ora di Roma) e orari `HH:mm`; helper in `lib/dates.ts`. `DateTime` solo per istanti.
 - **Una riga `Booking` per aula + data + fascia.** Le prenotazioni multi-fascia e le serie sono raggruppate solo nell'interfaccia.
 - **Anti doppia prenotazione a livello di database**: indice univoco parziale su (`roomId`, `date`, `timeSlotId`) per `status IN ('ACTIVE','PENDING')`. Il controllo applicativo non basta; la creazione avviene in un'unica transazione.
-- **Le lezioni curricolari sono prenotazioni**: `BookingSeries`/`Booking` con `kind = LESSON`, una serie per cella (aula + giorno + fascia), bloccano lo slot come le altre, gestite solo da STAFF/ADMIN. Un'aula con lezione non è mai prenotabile (modello DADA). Ogni modifica passa da `previewTimetableChange` / `applyTimetableChange` (`lib/server/timetable-service.ts`).
+- **Le lezioni curricolari sono prenotazioni**: `BookingSeries`/`Booking` con `kind = LESSON`, una serie per cella (aula + giorno + fascia), bloccano lo slot come le altre, gestite solo da STAFF/ADMIN. Un'aula con lezione non è mai prenotabile (modello DADA). Ogni modifica passa da `previewTimetableChange` / `applyTimetableChange` (`lib/server/timetable-service.ts`). Compresenze in `coTeachers`, classi abbinate in `classNote`, materia in `purpose`.
+- **`dati/` contiene dati personali reali** (orario e docenti della scuola): è in `.gitignore`, non va mai committata né inviata a servizi esterni.
 - **Prenotazioni per fasce orarie (`TimeSlot`), mai per orari liberi.** Fuso fisso Europe/Rome, nessun calcolo manuale sulle ore (attenzione al cambio ora legale/solare).
 - **Annullamenti solo logici** (`status = CANCELLED`), sempre registrati in `AuditLog`.
 - **Tre ruoli** `TEACHER` / `STAFF` / `ADMIN`; autorizzazione sempre lato server (ruolo, `bookingPolicy` dell'aula, proprietà della prenotazione).

@@ -72,13 +72,15 @@ export async function gridAction(_prev: TimetableFormState, formData: FormData):
   if (!roomId) errors.push("Aula mancante.");
   if (!isIsoDate(fromDate)) errors.push("Indica da quando vale la modifica.");
   if (cells.length === 0) errors.push("Seleziona almeno una cella della griglia.");
-  const className = String(formData.get("className") ?? "").trim().slice(0, 40);
-  const teacherId = String(formData.get("teacherId") ?? "");
-  if (op === "assign" && !className) errors.push("Indica la classe.");
-  if (op === "assign" && !teacherId) errors.push("Indica il docente.");
+  const className = String(formData.get("className") ?? "").trim().slice(0, 60);
+  const subject = String(formData.get("subject") ?? "").trim().slice(0, 60) || null;
+  const teacherIds = formData.getAll("teacherIds").map(String).filter(Boolean);
+  if (op === "assign" && teacherIds.length === 0) errors.push("Indica almeno un docente.");
   if (errors.length) return { errors };
 
-  const lessons = op === "assign" ? cells.map((c) => ({ ...c, classId: null, className, teacherId })) : [];
+  const classNames = className.split("+").map((n) => n.trim()).filter(Boolean);
+  const lessons =
+    op === "assign" ? cells.map((c) => ({ ...c, classNames, teacherIds: [...new Set(teacherIds)], subject })) : [];
   return previewOrApply({ fromDate, scope: { kind: "cells", cells }, lessons }, formData, "grid");
 }
 

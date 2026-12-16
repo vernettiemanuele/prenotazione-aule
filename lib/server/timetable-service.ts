@@ -19,7 +19,14 @@ type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 type Db = typeof prisma | Tx;
 
 export type Cell = { roomId: string; weekday: number; slotId: string };
-export type LessonInput = Cell & { classId: string | null; className: string; teacherId: string };
+export type LessonInput = Cell & {
+  /** Classi della lezione (più di una = lezione abbinata); vuoto per attività senza classe. */
+  classNames: string[];
+  /** Il primo è il docente principale, gli altri sono in compresenza. */
+  teacherIds: string[];
+  /** Materia, mostrata come descrizione della lezione. */
+  subject: string | null;
+};
 
 export type TimetableChange = {
   fromDate: string;
@@ -87,7 +94,9 @@ async function computePlan(db: Db, actor: Actor, change: TimetableChange, now: D
       endDate: settings.lastLessonDay,
       closures,
     });
-    return { ...lesson, className: normalizeClassName(lesson.className), slot, startDate, dates };
+    if (lesson.teacherIds.length === 0) throw new BookingError("VALIDATION", ["Ogni lezione deve avere un docente."]);
+    const classNames = [...new Set(lesson.classNames.map(normalizeClassName).filter(Boolean))];
+    return { ...lesson, classNames, slot, startDate, dates };
   });
 
   // Prenotazioni (o lezioni non coinvolte) che occupano gli slot delle nuove lezioni.
@@ -115,7 +124,7 @@ async function computePlan(db: Db, actor: Actor, change: TimetableChange, now: D
 
   const existingClasses = await db.schoolClass.findMany({ select: { id: true, name: true } });
   const classByName = new Map(existingClasses.map((c) => [normalizeClassName(c.name), c]));
-  const newClasses = [...new Set(newLessons.filter((l) => !classByName.has(l.className)).map((l) => l.className))].sort();
+  const newClasses = [...new Set(newLessons.flatMap((l) => l.classNames).filter((n) => !classByName.has(n)))].sort();
 
   return { fromDate, affected, newLessons, conflicts, classByName, newClasses };
 }
@@ -154,7 +163,7 @@ export async function previewTimetableChange(
       slotLabel: b.timeSlot.label,
       description:
         b.kind === "LESSON"
-          ? `lezione${b.schoolClass ? ` ${b.schoolClass.name}` : ""} (${b.owner.displayName})`
+          ? `lezione${(b.schoolClass?.name ?? b.classNote) ? ` ${b.schoolClass?.name ?? b.classNote}` : ""} (${b.owner.displayName})`
           : `${b.status === "PENDING" ? "richiesta in attesa" : "prenotazione"} di ${b.owner.displayName}${b.purpose ? ` — ${b.purpose}` : ""}`,
     })),
   };
@@ -213,7 +222,7 @@ export async function applyTimetableChange(
 
         // 3. Classi nuove.
         for (const name of plan.newClasses) {
-          const created = await tx.schoolClass.create({ data: { name } });
+          const created = await tx.schoolClass.create({ data: { name, ...classDetails(name) } });
           plan.classByName.set(name, created);
         }
 
@@ -222,19 +231,26 @@ export async function applyTimetableChange(
         let occurrences = 0;
         for (const lesson of plan.newLessons) {
           if (lesson.dates.length === 0) continue;
-          const classId = lesson.classId ?? plan.classByName.get(lesson.className)?.id ?? null;
+          // Una sola classe → classId; lezione abbinata → nomi in classNote ("1A INF + 1A ROB").
+          const classes = lesson.classNames.map((n) => plan.classByName.get(n)!);
+          const classId = classes.length === 1 ? classes[0].id : null;
+          const classNote = classes.length > 1 ? classes.map((c) => c.name).join(" + ") : null;
+          const [ownerId, ...coTeacherIds] = lesson.teacherIds;
           const series = await tx.bookingSeries.create({
             data: {
               kind: "LESSON",
               roomId: lesson.roomId,
-              ownerId: lesson.teacherId,
+              ownerId,
               createdById: actor.id,
               weekday: lesson.weekday,
               startDate: lesson.startDate,
               endDate: lastLessonDay,
               classId,
+              classNote,
+              purpose: lesson.subject,
               status: "ACTIVE",
               timeSlots: { connect: [{ id: lesson.slotId }] },
+              coTeachers: { connect: coTeacherIds.map((id) => ({ id })) },
             },
           });
           await tx.booking.createMany({
@@ -243,10 +259,12 @@ export async function applyTimetableChange(
               roomId: lesson.roomId,
               timeSlotId: lesson.slotId,
               date,
-              ownerId: lesson.teacherId,
+              ownerId,
               createdById: actor.id,
               seriesId: series.id,
               classId,
+              classNote,
+              purpose: lesson.subject,
               status: "ACTIVE" as const,
             })),
           });
@@ -302,4 +320,10 @@ export async function parseTimetableImport(text: string) {
     users: userMap,
     classes: new Map(classes.map((c) => [normalizeClassName(c.name), c])),
   });
+}
+
+/** "3A INF" → anno 3 e indirizzo "INF", per le classi create dall'orario. */
+function classDetails(name: string) {
+  const match = name.match(/^([1-5])[A-Z]\s+(.+)$/);
+  return match ? { year: Number(match[1]), track: match[2] } : {};
 }

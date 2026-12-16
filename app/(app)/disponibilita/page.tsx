@@ -32,7 +32,7 @@ function href(params: Params, changes: Params) {
 
 function occupantText(o: Occupant) {
   const who = [o.className, o.ownerName].filter(Boolean).join(" · ");
-  return o.kind === "BOOKING" && o.purpose ? `${who} — ${o.purpose}` : who;
+  return o.purpose ? `${who} — ${o.purpose}` : who;
 }
 
 function StateCell({ row }: { row: AvailabilityRow }) {

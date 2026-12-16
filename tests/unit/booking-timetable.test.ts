@@ -56,8 +56,30 @@ describe("import CSV dell'orario", () => {
     expect(result.errors).toEqual([]);
     expect(result.newClasses).toEqual(["3B CHI"]);
     expect(result.lessons).toEqual([
-      { line: 3, roomId: "r1", weekday: 1, slotId: "s1", className: "4A INF", classId: "c1", teacherId: "u1" },
-      { line: 5, roomId: "r1", weekday: 1, slotId: "s2", className: "3B CHI", classId: null, teacherId: "u2" },
+      { lines: [3], roomId: "r1", weekday: 1, slotId: "s1", classNames: ["4A INF"], teacherIds: ["u1"], subject: null },
+      { lines: [5], roomId: "r1", weekday: 1, slotId: "s2", classNames: ["3B CHI"], teacherIds: ["u2"], subject: null },
+    ]);
+  });
+
+  it("materia, docenti in compresenza, classi abbinate e attività senza classe", () => {
+    const csv = [
+      "aula;giorno;fascia;classe;docente;materia",
+      "79L1;mar;1;4A INF + 5b inf;m.rossi, laura.bianchi@esempio.invalid;FISICA",
+      "79L1;mer;1;;m.rossi;SICUREZZA",
+    ].join("\n");
+    const { lessons, errors, newClasses } = parseTimetableCsv(csv, lookups);
+    expect(errors).toEqual([]);
+    expect(newClasses).toEqual(["5B INF"]);
+    expect(lessons[0]).toMatchObject({ classNames: ["4A INF", "5B INF"], teacherIds: ["u1", "u2"], subject: "FISICA" });
+    expect(lessons[1]).toMatchObject({ classNames: [], teacherIds: ["u1"], subject: "SICUREZZA" });
+  });
+
+  it("più righe sulla stessa cella vengono unite (lezione abbinata)", () => {
+    const csv = ["79L1;mar;1;4A INF;m.rossi;FISICA", "79L1;mar;1ª ora;5A INF;laura.bianchi@esempio.invalid;FISICA"].join("\n");
+    const { lessons, merged } = parseTimetableCsv(csv, lookups);
+    expect(merged).toBe(1);
+    expect(lessons).toEqual([
+      { lines: [1, 2], roomId: "r2", weekday: 2, slotId: "s1", classNames: ["4A INF", "5A INF"], teacherIds: ["u1", "u2"], subject: "FISICA" },
     ]);
   });
 
@@ -67,10 +89,9 @@ describe("import CSV dell'orario", () => {
       "01SI;dom;1;4A INF;m.rossi",
       "01SI;lun;9;4A INF;m.rossi",
       "01SI;gio;6;4A INF;m.rossi",
-      "01SI;lun;1;4A INF;sconosciuto",
+      "01SI;lun;1;4A INF;m.rossi, sconosciuto",
       "01SI;lun;1",
-      "79L1;mar;1;4A INF;m.rossi",
-      "79L1;mar;1ª ora;5A INF;m.rossi",
+      "01SI;lun;1;4A INF;",
     ].join("\n");
     const { errors, lessons } = parseTimetableCsv(csv, lookups);
     expect(errors).toEqual([
@@ -79,13 +100,13 @@ describe("import CSV dell'orario", () => {
       { line: 3, message: 'fascia "9" non trovata' },
       { line: 4, message: "la 6ª ora non è prevista in quel giorno" },
       { line: 5, message: 'docente "sconosciuto" non trovato' },
-      { line: 6, message: "servono 5 campi (aula;giorno;fascia;classe;docente), trovati 3" },
-      { line: 8, message: "aula, giorno e fascia già presenti alla riga 7" },
+      { line: 6, message: "servono 5 o 6 campi (aula;giorno;fascia;classe;docente;materia), trovati 3" },
+      { line: 7, message: "docente mancante" },
     ]);
-    expect(lessons.map((l) => l.line)).toEqual([7]);
+    expect(lessons).toEqual([]);
   });
 
-  it("accetta anche la virgola come separatore", () => {
+  it("accetta anche la virgola come separatore (con un solo docente)", () => {
     expect(parseTimetableCsv("01SI,lun,1,4A INF,m.rossi", lookups).lessons).toHaveLength(1);
   });
 });

@@ -11,13 +11,17 @@ export const SETTINGS = {
 };
 
 // Orari di esempio, modificabili dall'admin.
+// Fasce dell'orario reale (PDF "Orario dal 19 ottobre 2026"): intervallo 10:40–10:55,
+// pausa pranzo 13:35–13:55, rientri pomeridiani in 7ª e 8ª ora.
 export const TIME_SLOTS = [
-  { order: 1, label: "1ª ora", startTime: "08:00", endTime: "08:55" },
-  { order: 2, label: "2ª ora", startTime: "08:55", endTime: "09:50" },
-  { order: 3, label: "3ª ora", startTime: "09:50", endTime: "10:45" },
+  { order: 1, label: "1ª ora", startTime: "08:00", endTime: "08:50" },
+  { order: 2, label: "2ª ora", startTime: "08:50", endTime: "09:50" },
+  { order: 3, label: "3ª ora", startTime: "09:50", endTime: "10:40" },
   { order: 4, label: "4ª ora", startTime: "10:55", endTime: "11:50" },
   { order: 5, label: "5ª ora", startTime: "11:50", endTime: "12:45" },
-  { order: 6, label: "6ª ora", startTime: "12:45", endTime: "13:40" },
+  { order: 6, label: "6ª ora", startTime: "12:45", endTime: "13:35" },
+  { order: 7, label: "7ª ora", startTime: "13:55", endTime: "14:45" },
+  { order: 8, label: "8ª ora", startTime: "14:45", endTime: "15:35" },
 ];
 
 // Chiusure principali dell'a.s. 2026/27 (date di esempio, da allineare al calendario regionale).

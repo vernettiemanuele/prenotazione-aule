@@ -74,6 +74,7 @@ model User {
   ownedSeries       BookingSeries[] @relation("SeriesOwner")
   createdSeries     BookingSeries[] @relation("SeriesCreator")
   approvedSeries    BookingSeries[] @relation("SeriesApprover")
+  coTaughtSeries    BookingSeries[] @relation("SeriesCoTeachers")
   auditLogs         AuditLog[]
 }
 
@@ -254,6 +255,8 @@ model BookingSeries {
   owner       User         @relation("SeriesOwner", fields: [ownerId], references: [id])
   createdBy   User         @relation("SeriesCreator", fields: [createdById], references: [id])
   approvedBy  User?        @relation("SeriesApprover", fields: [approvedById], references: [id])
+  // Lezioni in compresenza: altri docenti oltre a ownerId (che resta il docente principale).
+  coTeachers  User[]       @relation("SeriesCoTeachers")
   schoolClass SchoolClass? @relation(fields: [classId], references: [id])
   timeSlots   TimeSlot[]
   bookings    Booking[]

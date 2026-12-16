@@ -17,6 +17,7 @@ const occupantSelect = {
   classNote: true,
   owner: { select: { id: true, displayName: true } },
   schoolClass: { select: { name: true } },
+  series: { select: { coTeachers: { select: { displayName: true }, orderBy: { displayName: "asc" } } } },
 } as const;
 
 export type Occupant = {
@@ -35,6 +36,7 @@ function toOccupant(b: {
   classNote: string | null;
   owner: { id: string; displayName: string };
   schoolClass: { name: string } | null;
+  series: { coTeachers: { displayName: string }[] } | null;
 }): Occupant {
   return {
     kind: b.kind,
@@ -42,7 +44,8 @@ function toOccupant(b: {
     purpose: b.purpose,
     className: b.schoolClass?.name ?? b.classNote,
     ownerId: b.owner.id,
-    ownerName: b.owner.displayName,
+    // Lezioni in compresenza: tutti i docenti, il principale per primo.
+    ownerName: [b.owner.displayName, ...(b.series?.coTeachers ?? []).map((t) => t.displayName)].join(", "),
   };
 }
 

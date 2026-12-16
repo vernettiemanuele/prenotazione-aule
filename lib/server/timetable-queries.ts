@@ -3,7 +3,10 @@ import { prisma } from "@/lib/db";
 import { cellKey } from "@/lib/booking/timetable";
 
 export type TimetableCell = {
+  /** Classe, classi abbinate ("1A INF + 1A ROB") o null per attività senza classe. */
   className: string | null;
+  subject: string | null;
+  /** Docente principale e, a seguire, quelli in compresenza. */
   teacherName: string;
   teacherId: string;
   startDate: string;
@@ -20,6 +23,7 @@ export async function getRoomTimetable(roomId: string, date: string) {
     include: {
       timeSlots: { select: { id: true } },
       owner: { select: { id: true, displayName: true } },
+      coTeachers: { select: { displayName: true }, orderBy: { displayName: "asc" } },
       schoolClass: { select: { name: true } },
     },
     orderBy: { startDate: "asc" },
@@ -30,8 +34,9 @@ export async function getRoomTimetable(roomId: string, date: string) {
       const key = cellKey(roomId, s.weekday, slot.id);
       if (cells.has(key)) continue;
       cells.set(key, {
-        className: s.schoolClass?.name ?? null,
-        teacherName: s.owner.displayName,
+        className: s.schoolClass?.name ?? s.classNote ?? null,
+        subject: s.purpose,
+        teacherName: [s.owner.displayName, ...s.coTeachers.map((t) => t.displayName)].join(", "),
         teacherId: s.owner.id,
         startDate: s.startDate,
         endDate: s.endDate,

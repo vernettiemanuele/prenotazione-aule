@@ -14,8 +14,9 @@ export function ImportForm({ defaultDate, minDate, maxDate }: { defaultDate: str
     <form
       className="flex flex-col gap-5"
       noValidate
-      onChange={() => {
-        if (preview) setDismissed(state);
+      onChange={(e) => {
+        // Il motivo si scrive dentro l'anteprima: non deve chiuderla.
+        if (preview && (e.target as unknown as HTMLInputElement).name !== "reason") setDismissed(state);
       }}
       onSubmit={(e) => {
         e.preventDefault();

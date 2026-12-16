@@ -23,6 +23,14 @@ function nextTuesday(): string {
 
 test("lo staff assegna una lezione e l'aula non è più prenotabile in quell'ora", async ({ page }) => {
   await login(page, "staff");
+  // Una prenotazione già presente nella cella che diventerà lezione.
+  await page.goto(`/disponibilita?data=${nextTuesday()}&ora=3`);
+  await page.getByRole("link", { name: "Prenota Aula 05SI" }).click();
+  await page.getByLabel("Classe").selectOption({ label: "3A INF" });
+  await page.getByLabel("Motivo").fill("Riunione");
+  await page.getByRole("button", { name: "Prenota 3ª ora" }).click();
+  await expect(page).toHaveURL(/esito=creata/);
+
   await page.getByRole("navigation", { name: "Menu principale" }).getByRole("link", { name: "Orario lezioni" }).click();
   await expect(page.getByRole("heading", { name: "Orario per aula" })).toBeVisible();
 
@@ -36,9 +44,13 @@ test("lo staff assegna una lezione e l'aula non è più prenotabile in quell'ora
   const preview = page.getByRole("region", { name: /Anteprima/ });
   await expect(preview).toContainText("1 lezione settimanale da creare");
   await expect(preview).toContainText("Classi nuove: 2B INF");
-  await expect(preview).toContainText("Nessuna prenotazione in conflitto.");
+  await expect(preview).toContainText("1 prenotazione in conflitto");
+  await expect(preview).toContainText("Segreteria Didattica — Riunione");
+  await preview.getByLabel("Motivo dell'annullamento").fill("Nuovo orario");
   await preview.getByRole("button", { name: "Conferma: assegna la lezione" }).click();
-  await expect(page.getByText("Orario aggiornato: 1 lezione creata, 0 sostituite, classi aggiunte: 2B INF.")).toBeVisible();
+  await expect(
+    page.getByText("Orario aggiornato: 1 lezione creata, 0 sostituite, 1 prenotazioni annullate, classi aggiunte: 2B INF."),
+  ).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /^Mar, 3ª ora/ }).locator("..")).toContainText("2B INF");
 
   // Vista del docente.

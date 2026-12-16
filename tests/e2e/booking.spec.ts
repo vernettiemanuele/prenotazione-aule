@@ -33,8 +33,8 @@ test("il docente prenota due ore, le ritrova nelle sue prenotazioni e le annulla
   await expect(page.getByRole("heading", { name: "Prenota Laboratorio Elettronica" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "1ª ora, 08:00" })).toBeChecked();
   // La casella è visivamente nascosta: si clicca il riquadro (label) come farebbe l'utente.
-  await page.locator("label").filter({ has: page.getByRole("checkbox", { name: "2ª ora, 08:55" }) }).click();
-  await expect(page.getByRole("checkbox", { name: "2ª ora, 08:55" })).toBeChecked();
+  await page.locator("label").filter({ has: page.getByRole("checkbox", { name: "2ª ora, 08:50" }) }).click();
+  await expect(page.getByRole("checkbox", { name: "2ª ora, 08:50" })).toBeChecked();
   await page.getByLabel("Classe").selectOption({ label: "3A INF" });
   await page.getByLabel("Motivo").fill("Esercitazione di prova");
   await page.getByRole("button", { name: "Prenota 1ª–2ª ora" }).click();

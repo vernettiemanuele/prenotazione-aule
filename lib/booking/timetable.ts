@@ -42,38 +42,50 @@ export type TimetableLookups = {
 };
 
 export type ParsedLesson = {
-  line: number;
+  /** Righe del file che descrivono questa cella (più righe = lezione abbinata o in compresenza). */
+  lines: number[];
   roomId: string;
   weekday: number;
   slotId: string;
-  /** Nome normalizzato; classId è null se la classe va creata. */
-  className: string;
-  classId: string | null;
-  teacherId: string;
+  /** Nomi delle classi (canonici se la classe esiste già); vuoto per attività senza classe. */
+  classNames: string[];
+  /** Il primo è il docente principale, gli altri sono in compresenza. */
+  teacherIds: string[];
+  subject: string | null;
 };
 
 export type CsvError = { line: number; message: string };
 
+/**
+ * Legge il CSV `aula;giorno;fascia;classe;docente[;materia]`.
+ * - più classi nella stessa cella separate da "+" (lezioni abbinate), classe vuota ammessa;
+ * - più docenti separati da "," (compresenza): il primo è il principale;
+ * - righe diverse per la stessa aula, giorno e fascia vengono unite.
+ */
 export function parseTimetableCsv(text: string, lookups: TimetableLookups) {
-  const lessons: ParsedLesson[] = [];
   const errors: CsvError[] = [];
   const newClasses = new Set<string>();
-  const seen = new Map<string, number>();
+  const byCell = new Map<string, ParsedLesson>();
 
-  const lines = text.replace(/^﻿/, "").split(/\r?\n/);
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  let headerSeen = false;
   lines.forEach((raw, index) => {
     const line = index + 1;
-    const text = raw.trim();
-    if (!text || text.startsWith("#")) return;
-    const separator = text.includes(";") ? ";" : text.includes("\t") ? "\t" : ",";
-    const fields = text.split(separator).map((f) => f.trim().replace(/^"(.*)"$/, "$1").trim());
-    if (index === 0 && fields[0].toLowerCase() === "aula") return; // intestazione
-
-    if (fields.length !== 5) {
-      errors.push({ line, message: `servono 5 campi (aula;giorno;fascia;classe;docente), trovati ${fields.length}` });
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("#")) return;
+    const separator = trimmed.includes(";") ? ";" : trimmed.includes("\t") ? "\t" : ",";
+    const fields = trimmed.split(separator).map((f) => f.trim().replace(/^"(.*)"$/, "$1").trim());
+    if (!headerSeen && fields[0].toLowerCase() === "aula") {
+      headerSeen = true;
       return;
     }
-    const [roomCode, dayText, slotText, classText, teacherText] = fields;
+    headerSeen = true;
+
+    if (fields.length < 5 || fields.length > 6) {
+      errors.push({ line, message: `servono 5 o 6 campi (aula;giorno;fascia;classe;docente;materia), trovati ${fields.length}` });
+      return;
+    }
+    const [roomCode, dayText, slotText, classText, teacherText, subjectText = ""] = fields;
     const problems: string[] = [];
 
     const room = lookups.rooms.get(roomCode.toUpperCase());
@@ -84,38 +96,52 @@ export function parseTimetableCsv(text: string, lookups: TimetableLookups) {
     const slot = order ? lookups.slots.find((s) => s.order === order) : undefined;
     if (!slot) problems.push(`fascia "${slotText}" non trovata`);
     else if (weekday && !slot.daysOfWeek.includes(weekday)) problems.push(`la ${slot.label} non è prevista in quel giorno`);
-    const className = normalizeClassName(classText);
-    if (!className) problems.push("classe mancante");
-    const teacher = lookups.users.get(teacherText.toLowerCase());
-    if (!teacher) problems.push(`docente "${teacherText}" non trovato`);
 
-    if (problems.length > 0 || !room || !weekday || !slot || !teacher) {
+    const teacherKeys = teacherText.split(",").map((t) => t.trim()).filter(Boolean);
+    if (teacherKeys.length === 0) problems.push("docente mancante");
+    const teacherIds: string[] = [];
+    for (const key of teacherKeys) {
+      const teacher = lookups.users.get(key.toLowerCase());
+      if (teacher) teacherIds.push(teacher.id);
+      else problems.push(`docente "${key}" non trovato`);
+    }
+
+    if (problems.length > 0 || !room || !weekday || !slot) {
       errors.push({ line, message: problems.join("; ") });
       return;
     }
 
+    const classNames = classText
+      .split("+")
+      .map(normalizeClassName)
+      .filter(Boolean)
+      .map((name) => {
+        const existing = lookups.classes.get(name);
+        if (!existing) newClasses.add(name);
+        return existing?.name ?? name;
+      });
+    const subject = subjectText.trim() || null;
+
     const key = `${room.id}|${weekday}|${slot.id}`;
-    const previous = seen.get(key);
-    if (previous) {
-      errors.push({ line, message: `aula, giorno e fascia già presenti alla riga ${previous}` });
+    const current = byCell.get(key);
+    if (!current) {
+      byCell.set(key, { lines: [line], roomId: room.id, weekday, slotId: slot.id, classNames, teacherIds, subject });
       return;
     }
-    seen.set(key, line);
-
-    const existing = lookups.classes.get(className);
-    if (!existing) newClasses.add(className);
-    lessons.push({
-      line,
-      roomId: room.id,
-      weekday,
-      slotId: slot.id,
-      className: existing?.name ?? className,
-      classId: existing?.id ?? null,
-      teacherId: teacher.id,
-    });
+    current.lines.push(line);
+    for (const name of classNames) if (!current.classNames.includes(name)) current.classNames.push(name);
+    for (const id of teacherIds) if (!current.teacherIds.includes(id)) current.teacherIds.push(id);
+    if (subject && subject !== current.subject) current.subject = current.subject ? `${current.subject} / ${subject}` : subject;
   });
 
-  return { lessons, errors, newClasses: [...newClasses].sort() };
+  const lessons = [...byCell.values()];
+  return {
+    lessons,
+    errors,
+    newClasses: [...newClasses].sort(),
+    /** Celle descritte da più righe (lezioni abbinate o in compresenza). */
+    merged: lessons.filter((l) => l.lines.length > 1).length,
+  };
 }
 
 // --- Date delle lezioni -------------------------------------------------------------

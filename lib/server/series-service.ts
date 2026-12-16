@@ -33,7 +33,8 @@ function describeOccupant(b: {
   classNote: string | null;
 }) {
   const who = b.owner.displayName;
-  if (b.kind === "LESSON") return `lezione${b.schoolClass ? ` ${b.schoolClass.name}` : ""} (${who})`;
+  const lessonClass = b.schoolClass?.name ?? b.classNote;
+  if (b.kind === "LESSON") return `lezione${lessonClass ? ` ${lessonClass}` : ""} (${who})`;
   if (b.status === "PENDING") return `richiesta in attesa di ${who}`;
   return `prenotata da ${who}`;
 }
