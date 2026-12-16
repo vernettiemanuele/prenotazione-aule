@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { createPrismaClient } from "../lib/prisma-client";
 import { addDays, closureOn, isoWeekday, parseDaysOfWeek, slotsForDate } from "../lib/booking/calendar";
 import { planSeries } from "../lib/booking/series";
+import { lessonDates } from "../lib/booking/timetable";
 import { todayInRome } from "../lib/dates";
 import { generateTemporaryPassword, hashPassword } from "../lib/auth/password";
 import { BUILDINGS, CLASSES, CLOSURES, DEMO_USERS, DISCIPLINES, SETTINGS, TIME_SLOTS } from "./seed-data";
@@ -130,8 +131,8 @@ async function seedSpaces() {
 }
 
 // Prenotazioni di esempio nei prossimi giorni di scuola, solo con gli utenti di prova
-// e solo se il DB non ha ancora prenotazioni. Le lezioni qui sono righe singole
-// (kind = LESSON): le serie arriveranno con le fasi 3–4.
+// e solo se il DB non ha ancora prenotazioni: un piccolo orario curricolare,
+// alcune prenotazioni singole (una in attesa) e una serie settimanale.
 async function seedDemoBookings() {
   if (process.env.SEED_DEMO_USERS === "false") return;
   if ((await prisma.booking.count()) > 0) return;
@@ -160,56 +161,109 @@ async function seedDemoBookings() {
   }
   if (days.length === 0) return;
 
+  // Slot già occupati, per non creare doppioni tra lezioni, prenotazioni e serie di esempio.
+  const taken = new Set<string>();
+  const key = (roomId: string, date: string, slotId: string) => `${roomId}|${date}|${slotId}`;
+  let count = 0;
+
+  // Orario curricolare di esempio: una serie LESSON per cella (aula + giorno + fascia),
+  // per tutto l'anno, nei giorni della settimana delle prime date di esempio.
+  const lessons = [
+    { room: "02SI", weekday: isoWeekday(days[0]), orders: [1, 2], teacher: "l.bianchi", className: "4A INF" },
+    { room: "12SI", weekday: isoWeekday(days[1] ?? days[0]), orders: [1, 2, 3], teacher: "g.verdi", className: "1A INF" },
+    { room: "01SI", weekday: 1, orders: [1, 2], teacher: "m.rossi", className: "5A INF" },
+  ];
+  for (const lesson of lessons) {
+    const teacher = user(lesson.teacher);
+    const target = room(lesson.room);
+    if (!teacher || !target) continue;
+    for (const slot of slots.filter((s) => lesson.orders.includes(s.order))) {
+      const { startDate, dates } = lessonDates({
+        weekday: lesson.weekday,
+        slot,
+        fromDate: settings.schoolYearStart,
+        endDate: settings.lastLessonDay,
+        closures,
+      });
+      const series = await prisma.bookingSeries.create({
+        data: {
+          kind: "LESSON",
+          roomId: target.id,
+          ownerId: teacher.id,
+          createdById: staff.id,
+          weekday: lesson.weekday,
+          startDate,
+          endDate: settings.lastLessonDay,
+          classId: classId(lesson.className),
+          timeSlots: { connect: [{ id: slot.id }] },
+        },
+      });
+      await prisma.booking.createMany({
+        data: dates.map((date) => ({
+          kind: "LESSON" as const,
+          roomId: target.id,
+          timeSlotId: slot.id,
+          date,
+          ownerId: teacher.id,
+          createdById: staff.id,
+          seriesId: series.id,
+          classId: series.classId,
+        })),
+      });
+      dates.forEach((d) => taken.add(key(target.id, d, slot.id)));
+      count += dates.length;
+    }
+  }
+
   type Demo = {
     day: number;
     room: string;
     orders: number[];
     owner: string;
-    kind?: "LESSON";
     status?: "PENDING";
     className: string | null;
     purpose: string | null;
   };
   const demo: Demo[] = [
     { day: 0, room: "01SI", orders: [3, 4], owner: "m.rossi", className: "3A INF", purpose: "Esercitazione di programmazione" },
-    { day: 0, room: "02SI", orders: [1, 2], owner: "l.bianchi", kind: "LESSON", className: "4A INF", purpose: null },
     { day: 0, room: "03SI", orders: [2], owner: "g.verdi", className: "3A CHI", purpose: "Verifica al computer" },
     { day: 0, room: "79L1", orders: [5], owner: "l.bianchi", status: "PENDING", className: "5A INF", purpose: "Esperienza di laboratorio" },
-    { day: 1, room: "12SI", orders: [1, 2, 3], owner: "g.verdi", kind: "LESSON", className: "1A INF", purpose: null },
     { day: 1, room: "01SI", orders: [5, 6], owner: "l.bianchi", className: "4A INF", purpose: "Lavoro di gruppo" },
     { day: 2, room: "02SI", orders: [4], owner: "m.rossi", className: "5A INF", purpose: "Simulazione seconda prova" },
   ];
 
-  let count = 0;
   for (const item of demo) {
     const date = days[item.day];
     const owner = user(item.owner);
     const target = room(item.room);
     if (!date || !owner || !target) continue;
     const daySlots = slotsForDate(slots, date).filter((s) => item.orders.includes(s.order));
+    if (daySlots.some((s) => taken.has(key(target.id, date, s.id)))) continue;
     const batchId = randomUUID();
     await prisma.booking.createMany({
       data: daySlots.map((slot) => ({
-        kind: item.kind ?? "BOOKING",
         roomId: target.id,
         timeSlotId: slot.id,
         date,
         ownerId: owner.id,
-        createdById: item.kind === "LESSON" ? staff.id : owner.id,
+        createdById: owner.id,
         batchId,
         classId: item.className ? classId(item.className) : null,
         purpose: item.purpose,
         status: item.status ?? "ACTIVE",
       })),
     });
+    daySlots.forEach((s) => taken.add(key(target.id, date, s.id)));
     count += daySlots.length;
   }
+
   // Una serie settimanale di Laura Bianchi fino all'ultimo giorno di lezione.
   const bianchi = user("l.bianchi");
   const lab3 = room("03SI");
   if (bianchi && lab3 && days[1]) {
     const seriesSlots = slots.filter((s) => s.order === 5 || s.order === 6);
     const plan = planSeries({ startDate: days[1], endDate: settings.lastLessonDay, slots: seriesSlots, closures });
+    const free = plan.dates.filter((d) => seriesSlots.every((s) => !taken.has(key(lab3.id, d, s.id))));
     const series = await prisma.bookingSeries.create({
       data: {
         roomId: lab3.id,
@@ -224,7 +278,7 @@ async function seedDemoBookings() {
       },
     });
     await prisma.booking.createMany({
-      data: plan.dates.flatMap((date) => {
+      data: free.flatMap((date) => {
         const batchId = randomUUID();
         return seriesSlots.map((slot) => ({
           roomId: lab3.id,
@@ -239,7 +293,7 @@ async function seedDemoBookings() {
         }));
       }),
     });
-    count += plan.dates.length * seriesSlots.length;
+    count += free.length * seriesSlots.length;
   }
 
   console.log(`  Prenotazioni di esempio: ${count} ore tra ${days.map((d) => d.split("-").reverse().join("/")).join(", ")}.`);

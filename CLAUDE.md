@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stato del progetto
 
-Fasi 1 (base), 1b (grafica), 2 (prenotazioni singole) e 3 (ricorrenze) completate; prossima: fase 4 (orario curricolare e classi). **`SPEC.md` è il riferimento principale** e va letto prima di qualsiasi lavoro. L'Appendice A raccoglie le decisioni già prese con l'utente (non rimetterle in discussione); l'Appendice B è l'elenco delle aule reali ricavato da `references/PLANIMETRIE DADA 2026-2027.pdf`, da usare per il seed.
+Fasi 1 (base), 1b (grafica), 2 (prenotazioni singole) 3 (ricorrenze) e 4 (orario curricolare e classi) completate; prossima: fase 5 (approvazioni e limiti). **`SPEC.md` è il riferimento principale** e va letto prima di qualsiasi lavoro. L'Appendice A raccoglie le decisioni già prese con l'utente (non rimetterle in discussione); l'Appendice B è l'elenco delle aule reali ricavato da `references/PLANIMETRIE DADA 2026-2027.pdf`, da usare per il seed.
 
 Dove la specifica non dice nulla: scegliere la soluzione più semplice e annotarla nel README, sezione "Scelte implementative".
 
@@ -40,7 +40,7 @@ Sviluppo per fasi (SPEC §13): un commit per ogni passo significativo, test verd
 - **Date di calendario come stringhe `YYYY-MM-DD`** (ora di Roma) e orari `HH:mm`; helper in `lib/dates.ts`. `DateTime` solo per istanti.
 - **Una riga `Booking` per aula + data + fascia.** Le prenotazioni multi-fascia e le serie sono raggruppate solo nell'interfaccia.
 - **Anti doppia prenotazione a livello di database**: indice univoco parziale su (`roomId`, `date`, `timeSlotId`) per `status IN ('ACTIVE','PENDING')`. Il controllo applicativo non basta; la creazione avviene in un'unica transazione.
-- **Le lezioni curricolari sono prenotazioni**: `BookingSeries`/`Booking` con `kind = LESSON`, bloccano lo slot come le altre, gestite solo da STAFF/ADMIN. Un'aula con lezione non è mai prenotabile (modello DADA).
+- **Le lezioni curricolari sono prenotazioni**: `BookingSeries`/`Booking` con `kind = LESSON`, una serie per cella (aula + giorno + fascia), bloccano lo slot come le altre, gestite solo da STAFF/ADMIN. Un'aula con lezione non è mai prenotabile (modello DADA). Ogni modifica passa da `previewTimetableChange` / `applyTimetableChange` (`lib/server/timetable-service.ts`).
 - **Prenotazioni per fasce orarie (`TimeSlot`), mai per orari liberi.** Fuso fisso Europe/Rome, nessun calcolo manuale sulle ore (attenzione al cambio ora legale/solare).
 - **Annullamenti solo logici** (`status = CANCELLED`), sempre registrati in `AuditLog`.
 - **Tre ruoli** `TEACHER` / `STAFF` / `ADMIN`; autorizzazione sempre lato server (ruolo, `bookingPolicy` dell'aula, proprietà della prenotazione).
@@ -49,6 +49,7 @@ Sviluppo per fasi (SPEC §13): un commit per ogni passo significativo, test verd
 
 ## Convenzioni
 
+- I form con anteprima e conferma si inviano con `startTransition(() => formAction(new FormData(form, submitter)))`, non con `<form action>`: React azzererebbe i campi dopo ogni risposta.
 - Interfaccia: usare i componenti di `components/ui.tsx` (Button, ButtonLink, TextField, SelectField, Alert, Card, PageHeader), `StatusBadge` per gli stati delle aule e i token di colore di `app/globals.css`; niente colori Tailwind generici.
 
 - Codice (entità, campi, identificatori) in inglese; interfaccia interamente in italiano, date `gg/mm/aaaa`, settimana da lunedì.

@@ -28,9 +28,9 @@ test("il docente prenota due ore, le ritrova nelle sue prenotazioni e le annulla
   await expect(page.getByRole("heading", { name: "Disponibilità" })).toBeVisible();
   // Aula riservata: niente pulsante per il docente.
   await expect(page.getByRole("link", { name: "Prenota Aula Magna" })).toHaveCount(0);
-  await page.getByRole("link", { name: "Prenota Laboratorio Multimediale 1" }).click();
+  await page.getByRole("link", { name: "Prenota Laboratorio Elettronica" }).click();
 
-  await expect(page.getByRole("heading", { name: "Prenota Laboratorio Multimediale 1" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Prenota Laboratorio Elettronica" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "1ª ora, 08:00" })).toBeChecked();
   // La casella è visivamente nascosta: si clicca il riquadro (label) come farebbe l'utente.
   await page.locator("label").filter({ has: page.getByRole("checkbox", { name: "2ª ora, 08:55" }) }).click();
@@ -41,21 +41,21 @@ test("il docente prenota due ore, le ritrova nelle sue prenotazioni e le annulla
 
   await expect(page).toHaveURL(/\/prenotazioni\?esito=creata$/);
   await expect(page.getByText("Prenotazione confermata.")).toBeVisible();
-  const item = page.getByRole("listitem").filter({ hasText: "Laboratorio Multimediale 1" });
+  const item = page.getByRole("listitem").filter({ hasText: "Laboratorio Elettronica" });
   await expect(item).toContainText("1ª–2ª ora");
   await expect(item).toContainText("3A INF — Esercitazione di prova");
 
   // L'aula ora risulta occupata per gli altri.
   await page.goto(`/disponibilita?data=${day}&ora=2`);
-  await expect(page.getByRole("link", { name: "Prenota Laboratorio Multimediale 1" })).toHaveCount(0);
-  await expect(page.getByRole("row", { name: /Laboratorio Multimediale 1/ })).toContainText("Occupata");
+  await expect(page.getByRole("link", { name: "Prenota Laboratorio Elettronica" })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /Laboratorio Elettronica/ })).toContainText("Occupata");
 
   await page.goto("/prenotazioni");
   await item.getByRole("button", { name: /^Annulla/ }).click();
   await item.getByRole("button", { name: "Sì, annulla" }).click();
   await expect(page.getByText("Annullamento eseguito.")).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: "Laboratorio Multimediale 1" })).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: "Laboratorio Elettronica" })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Storico" }).click();
-  await expect(page.getByRole("listitem").filter({ hasText: "Laboratorio Multimediale 1" })).toContainText("Annullata");
+  await expect(page.getByRole("listitem").filter({ hasText: "Laboratorio Elettronica" })).toContainText("Annullata");
 });

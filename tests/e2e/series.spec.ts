@@ -5,7 +5,7 @@ import { addDays, closureOn, isoWeekday } from "../../lib/booking/calendar";
 import { formatDateIt, todayInRome } from "../../lib/dates";
 import { CLOSURES } from "../../prisma/seed-data";
 
-const ROOM = "Laboratorio Multimediale 3";
+const ROOM = "Laboratorio Elettrotecnica";
 
 /** Prima data utile: un giorno feriale fra due e tre settimane, fuori dalle chiusure. */
 function startDay(): string {
