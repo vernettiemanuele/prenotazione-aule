@@ -115,3 +115,8 @@ export function adjacentSchoolDay(slots: SlotInfo[], date: string, direction: 1 
   }
   return candidate;
 }
+
+/** Iniziale maiuscola (per date e ricorrenze a inizio frase). */
+export function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

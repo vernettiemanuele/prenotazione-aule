@@ -32,4 +32,9 @@ export const newBookingSchema = z.object({
   classNote: z.string().trim().max(60, "Massimo 60 caratteri.").optional(),
   purpose: z.string().trim().min(1, "Indica il motivo.").max(120, "Massimo 120 caratteri."),
   ownerId: z.string().max(40).optional(),
-});
+  /** "Ripeti ogni settimana" fino a endDate. */
+  repeat: z.boolean(),
+  endDate: isoDate.optional(),
+  /** Seconda fase della ricorrente: conferma dopo il riepilogo. */
+  confirm: z.boolean(),
+}).refine((d) => !d.repeat || d.endDate, { message: "Indica fino a quando ripetere.", path: ["endDate"] });

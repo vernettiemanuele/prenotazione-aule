@@ -28,28 +28,42 @@ export type NewSingleBooking = {
 
 const OCCUPYING = ["ACTIVE", "PENDING"] as const;
 
-export async function createSingleBooking(actor: Actor, input: NewSingleBooking, now: Date = new Date()) {
-  const ownerId = input.ownerId || actor.id;
-  if (ownerId !== actor.id) {
-    if (!isStaffOrAdmin(actor.role)) {
-      throw new BookingError("FORBIDDEN", ["Non puoi prenotare per conto di altri."]);
-    }
-    const owner = await prisma.user.findUnique({ where: { id: ownerId }, select: { active: true } });
-    if (!owner?.active) throw new BookingError("VALIDATION", ["Il docente indicato non esiste o non è attivo."]);
-  }
+/** Proprietario effettivo: l'utente stesso oppure, solo per staff e admin, un docente attivo. */
+export async function resolveOwner(actor: Actor, ownerId?: string | null): Promise<string> {
+  const id = ownerId || actor.id;
+  if (id === actor.id) return id;
+  if (!isStaffOrAdmin(actor.role)) throw new BookingError("FORBIDDEN", ["Non puoi prenotare per conto di altri."]);
+  const owner = await prisma.user.findUnique({ where: { id }, select: { active: true } });
+  if (!owner?.active) throw new BookingError("VALIDATION", ["Il docente indicato non esiste o non è attivo."]);
+  return id;
+}
 
-  const [room, settings, allSlots, closure] = await Promise.all([
+export async function checkClass(classId?: string | null) {
+  if (!classId) return;
+  const schoolClass = await prisma.schoolClass.findUnique({ where: { id: classId }, select: { active: true } });
+  if (!schoolClass?.active) throw new BookingError("VALIDATION", ["Classe non valida."]);
+}
+
+/** Aula, impostazioni e fasce (quelle scelte e quelle del giorno) per una nuova prenotazione. */
+export async function loadBookingBasics(input: { roomId: string; date: string; timeSlotIds: string[] }) {
+  const [room, settings, allSlots] = await Promise.all([
     prisma.room.findUnique({ where: { id: input.roomId } }),
     loadSettings(),
     loadTimeSlots(),
-    loadClosureOn(input.date),
   ]);
   if (!room) throw new BookingError("NOT_FOUND", ["Aula non trovata."]);
-
-  const daySlots = slotsForDate(allSlots, input.date);
   const uniqueIds = [...new Set(input.timeSlotIds)];
   const selectedSlots = allSlots.filter((s) => uniqueIds.includes(s.id));
   if (selectedSlots.length !== uniqueIds.length) throw new BookingError("VALIDATION", ["Ora non valida."]);
+  return { room, settings, allSlots, selectedSlots, daySlots: slotsForDate(allSlots, input.date) };
+}
+
+export async function createSingleBooking(actor: Actor, input: NewSingleBooking, now: Date = new Date()) {
+  const ownerId = await resolveOwner(actor, input.ownerId);
+  const [{ room, settings, selectedSlots, daySlots }, closure] = await Promise.all([
+    loadBookingBasics(input),
+    loadClosureOn(input.date),
+  ]);
 
   const violations = validateSingleBooking({
     now,
@@ -62,11 +76,7 @@ export async function createSingleBooking(actor: Actor, input: NewSingleBooking,
     closure,
   });
   if (violations.length > 0) throw new BookingError("VALIDATION", violations.map((v) => v.message));
-
-  if (input.classId) {
-    const schoolClass = await prisma.schoolClass.findUnique({ where: { id: input.classId }, select: { active: true } });
-    if (!schoolClass?.active) throw new BookingError("VALIDATION", ["Classe non valida."]);
-  }
+  await checkClass(input.classId);
 
   const status = initialBookingStatus(room, actor.role);
   const batchId = randomUUID();

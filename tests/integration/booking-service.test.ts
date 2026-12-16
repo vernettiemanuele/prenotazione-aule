@@ -2,6 +2,7 @@
 // approvazione, permessi di annullamento e AuditLog.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase } from "../support/test-db";
+import { seedBookingFixture, type FixtureIds } from "../support/booking-fixture";
 
 let db: ReturnType<typeof createTestDatabase>;
 let prisma: typeof import("@/lib/db").prisma;
@@ -12,7 +13,7 @@ let BookingError: typeof import("@/lib/booking/errors").BookingError;
 const NOW = new Date("2026-12-16T07:00:00Z");
 const DATE = "2026-12-17";
 
-const ids = {} as Record<"lab" | "approval" | "magna" | "rossi" | "bianchi" | "staff" | "s1" | "s2" | "s3" | "s4", string>;
+let ids: FixtureIds;
 const teacher = (id: string) => ({ id, role: "TEACHER" as const });
 
 beforeAll(async () => {
@@ -21,36 +22,7 @@ beforeAll(async () => {
   ({ prisma } = await import("@/lib/db"));
   service = await import("@/lib/server/booking-service");
   ({ BookingError } = await import("@/lib/booking/errors"));
-
-  await prisma.settings.create({
-    data: { id: 1, schoolYearStart: "2026-09-14", lastLessonDay: "2027-06-09", schoolYearEnd: "2027-08-31" },
-  });
-  const times = [
-    ["08:00", "08:55"],
-    ["08:55", "09:50"],
-    ["09:50", "10:45"],
-    ["10:55", "11:50"],
-  ];
-  for (const [i, [startTime, endTime]] of times.entries()) {
-    const slot = await prisma.timeSlot.create({
-      data: { label: `${i + 1}ª ora`, order: i + 1, startTime, endTime, daysOfWeek: [1, 2, 3, 4, 5] },
-    });
-    ids[`s${i + 1}` as "s1"] = slot.id;
-  }
-  const building = await prisma.building.create({ data: { name: "Principale", code: "P" } });
-  const floor = await prisma.floor.create({ data: { buildingId: building.id, level: 0, label: "Piano terra" } });
-  ids.lab = (await prisma.room.create({ data: { name: "Lab 1", code: "L1", type: "LAB", floorId: floor.id } })).id;
-  ids.approval = (
-    await prisma.room.create({ data: { name: "Lab chimica", code: "LC", type: "LAB", floorId: floor.id, requiresApproval: true } })
-  ).id;
-  ids.magna = (
-    await prisma.room.create({ data: { name: "Aula magna", code: "AM", floorId: floor.id, bookingPolicy: "STAFF_ONLY" } })
-  ).id;
-  const user = (username: string, displayName: string, role: "TEACHER" | "STAFF" = "TEACHER") =>
-    prisma.user.create({ data: { username, displayName, role } });
-  ids.rossi = (await user("m.rossi", "Mario Rossi")).id;
-  ids.bianchi = (await user("l.bianchi", "Laura Bianchi")).id;
-  ids.staff = (await user("staff", "Segreteria", "STAFF")).id;
+  ids = await seedBookingFixture(prisma);
 });
 
 afterAll(async () => {

@@ -1,26 +1,48 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button, buttonClass } from "@/components/ui";
 import { cancelBookingAction, type CancelState } from "./actions";
 
-/** Annullamento in due passi: "Annulla" → conferma esplicita. */
-export function CancelButton({ bookingKey, description }: { bookingKey: string; description: string }) {
+/**
+ * Annullamento in due passi: pulsante → conferma esplicita.
+ * `fields` sono i campi nascosti (key, oppure seriesId + mode + date).
+ */
+export function CancelButton({
+  fields,
+  label = "Annulla",
+  accessibleLabel,
+  question,
+  variant = "danger-outline",
+}: {
+  fields: Record<string, string>;
+  label?: string;
+  accessibleLabel: string;
+  question: string;
+  variant?: "danger-outline" | "ghost";
+}) {
   const [confirming, setConfirming] = useState(false);
   const [state, formAction, pending] = useActionState<CancelState, FormData>(cancelBookingAction, {});
 
   if (!confirming) {
     return (
-      <Button variant="danger-outline" size="sm" onClick={() => setConfirming(true)} aria-label={`Annulla ${description}`}>
-        Annulla
-      </Button>
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        aria-label={accessibleLabel}
+        className={variant === "ghost" ? "text-sm text-danger-ink underline underline-offset-2 hover:no-underline" : buttonClass("danger-outline", "sm")}
+      >
+        {label}
+      </button>
     );
   }
 
   return (
     <form action={formAction} className="flex flex-col items-end gap-2" role="group" aria-label="Conferma annullamento">
-      <input type="hidden" name="key" value={bookingKey} />
-      <p className="text-right text-[13px] text-ink-soft">Annullare {description}?</p>
+      {Object.entries(fields).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      <p className="text-right text-[13px] text-ink-soft">{question}</p>
       {state.error ? (
         <p role="alert" className="text-right text-[13px] font-medium text-danger-ink">
           {state.error}

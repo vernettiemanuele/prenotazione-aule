@@ -7,6 +7,7 @@ import {
   currentOrNextSlot,
   formatLongDateIt,
   slotsForDate,
+  capitalize,
 } from "@/lib/booking/calendar";
 import { todayInRome } from "@/lib/dates";
 import { prisma } from "@/lib/db";
@@ -129,7 +130,7 @@ export default async function AvailabilityPage({ searchParams }: PageProps<"/dis
         title="Disponibilità"
         subtitle={
           <>
-            <span className="first-letter:uppercase">{formatLongDateIt(date)}</span>
+            {capitalize(formatLongDateIt(date))}
             {slot ? ` · ${slot.label}, ${slot.startTime}–${slot.endTime}` : ""}
           </>
         }

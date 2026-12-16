@@ -174,7 +174,8 @@ export async function getMyBookings(userId: string, view: "active" | "history", 
       ownerId: userId,
       kind: "BOOKING",
       ...(view === "active"
-        ? { status: { in: [...OCCUPYING] }, date: { gte: today } }
+        ? // Le occorrenze delle serie attive compaiono nella scheda della serie (getMySeries).
+          { status: { in: [...OCCUPYING] }, date: { gte: today }, seriesId: null }
         : { OR: [{ status: { in: ["CANCELLED", "REJECTED"] } }, { date: { lte: today } }] }),
     },
     include: {
@@ -198,4 +199,36 @@ export async function getMyBookings(userId: string, view: "active" | "history", 
   });
 
   return view === "active" ? groups.filter((g) => g.upcoming) : groups.filter((g) => !g.upcoming).reverse();
+}
+
+/** Serie ricorrenti dell'utente con almeno un'occorrenza ancora da svolgere, con le occorrenze raggruppate per data. */
+export async function getMySeries(userId: string, now: Date = new Date()) {
+  const today = todayInRome(now);
+  const list = await prisma.bookingSeries.findMany({
+    where: { ownerId: userId, kind: "BOOKING", status: { in: [...OCCUPYING] } },
+    include: {
+      room: { include: { floor: { include: { building: true } } } },
+      timeSlots: { orderBy: { order: "asc" } },
+      schoolClass: { select: { name: true } },
+      createdBy: { select: { id: true, displayName: true } },
+      bookings: {
+        where: { status: { in: [...OCCUPYING] }, date: { gte: today } },
+        include: { timeSlot: true },
+      },
+    },
+  });
+
+  return list
+    .map((series) => {
+      const occurrences = groupBookings(series.bookings)
+        .filter((g) => slotEndInstant(g.date, g.last.timeSlot.endTime) > now)
+        .map((g) => ({
+          ...g,
+          pending: g.rows.some((r) => r.status === "PENDING"),
+          cancellable: g.rows.some((r) => canCancelSlot(r.date, r.timeSlot.startTime, now)),
+        }));
+      return { ...series, occurrences, nextDate: occurrences[0]?.date ?? null };
+    })
+    .filter((s) => s.occurrences.length > 0)
+    .sort((a, b) => a.nextDate!.localeCompare(b.nextDate!));
 }

@@ -8,7 +8,8 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { createPrismaClient } from "../lib/prisma-client";
-import { addDays, closureOn, parseDaysOfWeek, slotsForDate } from "../lib/booking/calendar";
+import { addDays, closureOn, isoWeekday, parseDaysOfWeek, slotsForDate } from "../lib/booking/calendar";
+import { planSeries } from "../lib/booking/series";
 import { todayInRome } from "../lib/dates";
 import { generateTemporaryPassword, hashPassword } from "../lib/auth/password";
 import { BUILDINGS, CLASSES, CLOSURES, DEMO_USERS, DISCIPLINES, SETTINGS, TIME_SLOTS } from "./seed-data";
@@ -203,6 +204,44 @@ async function seedDemoBookings() {
     });
     count += daySlots.length;
   }
+  // Una serie settimanale di Laura Bianchi fino all'ultimo giorno di lezione.
+  const bianchi = user("l.bianchi");
+  const lab3 = room("03SI");
+  if (bianchi && lab3 && days[1]) {
+    const seriesSlots = slots.filter((s) => s.order === 5 || s.order === 6);
+    const plan = planSeries({ startDate: days[1], endDate: settings.lastLessonDay, slots: seriesSlots, closures });
+    const series = await prisma.bookingSeries.create({
+      data: {
+        roomId: lab3.id,
+        ownerId: bianchi.id,
+        createdById: bianchi.id,
+        weekday: isoWeekday(days[1]),
+        startDate: days[1],
+        endDate: settings.lastLessonDay,
+        classId: classId("3A CHI"),
+        purpose: "Laboratorio di informatica per chimica",
+        timeSlots: { connect: seriesSlots.map((s) => ({ id: s.id })) },
+      },
+    });
+    await prisma.booking.createMany({
+      data: plan.dates.flatMap((date) => {
+        const batchId = randomUUID();
+        return seriesSlots.map((slot) => ({
+          roomId: lab3.id,
+          timeSlotId: slot.id,
+          date,
+          ownerId: bianchi.id,
+          createdById: bianchi.id,
+          seriesId: series.id,
+          batchId,
+          classId: series.classId,
+          purpose: series.purpose,
+        }));
+      }),
+    });
+    count += plan.dates.length * seriesSlots.length;
+  }
+
   console.log(`  Prenotazioni di esempio: ${count} ore tra ${days.map((d) => d.split("-").reverse().join("/")).join(", ")}.`);
 }
 

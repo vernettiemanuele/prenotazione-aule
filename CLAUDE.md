@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stato del progetto
 
-Fasi 1 (base), 1b (grafica) e 2 (prenotazioni singole) completate; prossima: fase 3 (prenotazioni ricorrenti). **`SPEC.md` è il riferimento principale** e va letto prima di qualsiasi lavoro. L'Appendice A raccoglie le decisioni già prese con l'utente (non rimetterle in discussione); l'Appendice B è l'elenco delle aule reali ricavato da `references/PLANIMETRIE DADA 2026-2027.pdf`, da usare per il seed.
+Fasi 1 (base), 1b (grafica), 2 (prenotazioni singole) e 3 (ricorrenze) completate; prossima: fase 4 (orario curricolare e classi). **`SPEC.md` è il riferimento principale** e va letto prima di qualsiasi lavoro. L'Appendice A raccoglie le decisioni già prese con l'utente (non rimetterle in discussione); l'Appendice B è l'elenco delle aule reali ricavato da `references/PLANIMETRIE DADA 2026-2027.pdf`, da usare per il seed.
 
 Dove la specifica non dice nulla: scegliere la soluzione più semplice e annotarla nel README, sezione "Scelte implementative".
 
@@ -34,7 +34,8 @@ Sviluppo per fasi (SPEC §13): un commit per ogni passo significativo, test verd
 ## Architettura e invarianti da rispettare
 
 - **Logica di dominio pura in `/lib/booking`**: occorrenze, conflitti, chiusure, annullamenti "da qui in poi", limite settimanale, stato iniziale `PENDING`/`ACTIVE`. Niente accesso a DB o UI lì dentro: è la parte testata a fondo. Il codice che usa Prisma (servizi transazionali e letture per le pagine) va in `/lib/server`.
-- **Gruppi di righe**: le ore prenotate insieme condividono `Booking.batchId`; l'interfaccia raggruppa con `groupBookings`.
+- **Gruppi di righe**: le ore prenotate insieme condividono `Booking.batchId` (in una serie: un batchId per data); l'interfaccia raggruppa con `groupBookings`. Le serie si annullano con `cancelSeries` (modi `one` / `following` / `all`).
+- **I test di integrazione sulle prenotazioni** usano `tests/support/booking-fixture.ts` e passano un `now` fisso ai servizi.
 - **Autorizzazione**: ogni pagina e Server Action chiama `requireUser()` / `requireRole()` da `lib/auth/session.ts`, che rilegge l'utente dal DB a ogni richiesta (il JWT contiene solo l'id). `proxy.ts` fa solo redirect al login e CSP: non è un controllo di permessi.
 - **Date di calendario come stringhe `YYYY-MM-DD`** (ora di Roma) e orari `HH:mm`; helper in `lib/dates.ts`. `DateTime` solo per istanti.
 - **Una riga `Booking` per aula + data + fascia.** Le prenotazioni multi-fascia e le serie sono raggruppate solo nell'interfaccia.

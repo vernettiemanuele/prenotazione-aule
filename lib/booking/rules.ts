@@ -14,7 +14,8 @@ export type RuleViolationCode =
   | "PAST"
   | "SLOT_STARTED"
   | "TOO_FAR"
-  | "OUTSIDE_SCHOOL_YEAR";
+  | "OUTSIDE_SCHOOL_YEAR"
+  | "END_BEFORE_START";
 
 export type RuleViolation = { code: RuleViolationCode; message: string };
 

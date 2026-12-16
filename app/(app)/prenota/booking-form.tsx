@@ -1,8 +1,11 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { startTransition, useActionState, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, Button, SelectField, TextField } from "@/components/ui";
+import { formatDateIt } from "@/lib/dates";
+import { isoWeekday, capitalize } from "@/lib/booking/calendar";
+import { weeklyLabel } from "@/lib/booking/series";
 import { OTHER_CLASS } from "@/lib/validation/booking";
 import { createBookingAction, type BookingFormState } from "./actions";
 
@@ -28,10 +31,17 @@ type Props = {
   currentUserId: string;
   requiresApproval: boolean;
   disabledReason: string | null;
+  /** Fine predefinita e massima delle ripetizioni (ultimo giorno di lezione, fine anno scolastico). */
+  lastLessonDay: string;
+  schoolYearEnd: string;
 };
 
 function shortLabel(label: string) {
   return label.replace(/\s*ora$/, "");
+}
+
+function plural(n: number, one: string, many: string) {
+  return `${n} ${n === 1 ? one : many}`;
 }
 
 export function BookingForm(props: Props) {
@@ -44,25 +54,45 @@ export function BookingForm(props: Props) {
   }, [props.slots, props.preselectedOrder]);
   const [selected, setSelected] = useState<string[]>(state.values?.timeSlotIds ?? initialSelection);
   const [classId, setClassId] = useState(state.values?.classId ?? "");
+  const [repeat, setRepeat] = useState(false);
+  // Il riepilogo vale per i dati con cui è stato calcolato: qualsiasi modifica lo nasconde.
+  const [dismissedPreview, setDismissedPreview] = useState<BookingFormState["preview"]>(undefined);
+  const preview = state.preview && state.preview !== dismissedPreview ? state.preview : null;
 
   const chosen = props.slots.filter((s) => selected.includes(s.id)).sort((a, b) => a.order - b.order);
   const positions = chosen.map((s) => props.slots.findIndex((x) => x.id === s.id));
   const consecutive = positions.every((p, i) => i === 0 || p === positions[i - 1] + 1);
 
   const verb = props.requiresApproval ? "Richiedi" : "Prenota";
-  const submitLabel =
+  const range =
     chosen.length === 0
-      ? verb
+      ? ""
       : chosen.length === 1
-        ? `${verb} ${chosen[0].label}`
-        : `${verb} ${shortLabel(chosen[0].label)}–${shortLabel(chosen[chosen.length - 1].label)} ora`;
+        ? chosen[0].label
+        : `${shortLabel(chosen[0].label)}–${shortLabel(chosen[chosen.length - 1].label)} ora`;
+  const submitLabel = repeat ? "Verifica le date" : chosen.length ? `${verb} ${range}` : verb;
 
   function toggle(id: string) {
     setSelected((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]));
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-5" noValidate>
+    <form
+      // Invio manuale: l'azione con `action={...}` azzererebbe il form dopo ogni risposta
+      // (anche i campi controllati come classe e "Ripeti"), mentre il riepilogo va confermato
+      // con gli stessi dati.
+      onSubmit={(e) => {
+        e.preventDefault();
+        const submitter = (e.nativeEvent as SubmitEvent).submitter;
+        const data = new FormData(e.currentTarget, submitter);
+        startTransition(() => formAction(data));
+      }}
+      className="flex flex-col gap-5"
+      noValidate
+      onChange={() => {
+        if (preview) setDismissedPreview(preview);
+      }}
+    >
       {state.errors?.length ? (
         <Alert kind="error">
           {state.errors.map((e) => (
@@ -132,6 +162,38 @@ export function BookingForm(props: Props) {
         </fieldset>
       )}
 
+      <div className="flex flex-col gap-3 rounded-md border border-line-soft bg-subtle p-3.5">
+        <label className="flex items-center gap-2.5 text-[15px] font-medium">
+          <input
+            type="checkbox"
+            name="repeat"
+            value="1"
+            checked={repeat}
+            onChange={(e) => setRepeat(e.target.checked)}
+            className="size-[18px]"
+          />
+          Ripeti ogni settimana
+        </label>
+        {repeat ? (
+          <div className="flex flex-wrap items-start gap-4">
+            <p className="pt-8 text-sm text-ink-soft">
+              {capitalize(weeklyLabel(isoWeekday(props.date)))}, dal{" "}
+              {formatDateIt(props.date)}
+            </p>
+            <TextField
+              label="Fino al"
+              name="endDate"
+              type="date"
+              defaultValue={state.values?.endDate ?? props.lastLessonDay}
+              min={props.date}
+              max={props.schoolYearEnd}
+              errors={state.fieldErrors?.endDate}
+              hint="Le date di chiusura vengono saltate."
+            />
+          </div>
+        ) : null}
+      </div>
+
       {props.owners ? (
         <SelectField label="Per conto di" name="ownerId" defaultValue={state.values?.ownerId ?? props.currentUserId}>
           {props.owners.map((o) => (
@@ -187,13 +249,69 @@ export function BookingForm(props: Props) {
         <Alert kind="info">Quest&apos;aula richiede l&apos;approvazione della segreteria: la richiesta resterà in attesa.</Alert>
       ) : null}
 
-      <Button
-        type="submit"
-        size="lg"
-        disabled={pending || Boolean(props.disabledReason) || chosen.length === 0 || !consecutive}
-      >
-        {pending ? "Invio in corso…" : submitLabel}
-      </Button>
+      {preview && repeat ? (
+        <section aria-labelledby="riepilogo" className="flex flex-col gap-3 rounded-md border border-brand-100 bg-brand-50 p-4">
+          <h2 id="riepilogo" className="font-bold">
+            {plural(preview.total, "occorrenza", "occorrenze")}, {plural(preview.free.length, "libera", "libere")},{" "}
+            {preview.conflicts.length} in conflitto
+          </h2>
+          <p className="text-sm text-ink-soft">
+            {capitalize(weeklyLabel(preview.weekday))}, {range}, dal{" "}
+            {formatDateIt(preview.startDate)} al {formatDateIt(preview.endDate)}.
+          </p>
+          {preview.conflicts.length ? (
+            <div>
+              <h3 className="text-sm font-semibold">Date in conflitto (non verranno prenotate)</h3>
+              <ul className="mt-1 list-disc pl-5 text-sm text-ink-soft">
+                {preview.conflicts.map((c) => (
+                  <li key={c.date}>
+                    {formatDateIt(c.date)} — {c.description}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {preview.skipped.length ? (
+            <div>
+              <h3 className="text-sm font-semibold">Date saltate</h3>
+              <ul className="mt-1 list-disc pl-5 text-sm text-ink-soft">
+                {preview.skipped.map((s) => (
+                  <li key={s.date}>
+                    {formatDateIt(s.date)} — {s.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {preview.status === "PENDING" ? (
+            <p className="text-sm text-ink-soft">La serie resterà in attesa di approvazione.</p>
+          ) : null}
+          {preview.free.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" name="confirm" value="1" disabled={pending}>
+                {pending
+                  ? "Creazione in corso…"
+                  : preview.conflicts.length
+                    ? `Crea solo le ${plural(preview.free.length, "data libera", "date libere")}`
+                    : `${verb} ${plural(preview.free.length, "data", "date")}`}
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => setDismissedPreview(preview)} disabled={pending}>
+                Modifica
+              </Button>
+            </div>
+          ) : (
+            <p className="text-sm font-medium text-danger-ink">Nessuna data libera: scegli un&apos;altra aula o altre ore.</p>
+          )}
+        </section>
+      ) : (
+        <Button
+          type="submit"
+          size="lg"
+          disabled={pending || Boolean(props.disabledReason) || chosen.length === 0 || !consecutive}
+        >
+          {pending ? "Invio in corso…" : submitLabel}
+        </Button>
+      )}
     </form>
   );
 }

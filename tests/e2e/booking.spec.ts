@@ -53,7 +53,7 @@ test("il docente prenota due ore, le ritrova nelle sue prenotazioni e le annulla
   await page.goto("/prenotazioni");
   await item.getByRole("button", { name: /^Annulla/ }).click();
   await item.getByRole("button", { name: "Sì, annulla" }).click();
-  await expect(page.getByText("Prenotazione annullata.")).toBeVisible();
+  await expect(page.getByText("Annullamento eseguito.")).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: "Laboratorio Multimediale 1" })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Storico" }).click();

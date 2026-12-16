@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { isStaffOrAdmin } from "@/lib/auth/permissions";
-import { addDays, formatLongDateIt, slotStartInstant, slotsForDate } from "@/lib/booking/calendar";
+import { addDays, formatLongDateIt, slotStartInstant, slotsForDate, capitalize } from "@/lib/booking/calendar";
 import { validateSingleBooking } from "@/lib/booking/rules";
 import { isIsoDate, todayInRome } from "@/lib/dates";
 import { loadClosureOn, loadSettings, loadTimeSlots } from "@/lib/server/calendar-data";
@@ -87,7 +87,7 @@ export default async function BookPage({ searchParams }: PageProps<"/prenota">) 
 
       <PageHeader
         title={`Prenota ${room.name}`}
-        subtitle={<span className="first-letter:uppercase">{formatLongDateIt(date)}</span>}
+        subtitle={capitalize(formatLongDateIt(date))}
       />
 
       <Card className="flex flex-col gap-1 p-4 text-sm">
@@ -113,6 +113,8 @@ export default async function BookPage({ searchParams }: PageProps<"/prenota">) 
           currentUserId={user.id}
           requiresApproval={room.requiresApproval && !isStaffOrAdmin(user.role)}
           disabledReason={disabledReason}
+          lastLessonDay={settings.lastLessonDay >= date ? settings.lastLessonDay : settings.schoolYearEnd}
+          schoolYearEnd={settings.schoolYearEnd}
         />
       </Card>
     </div>
