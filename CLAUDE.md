@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stato del progetto
 
-Fasi 1 (base), 1b (grafica), 2 (prenotazioni singole), 3 (ricorrenze), 4 (orario curricolare e classi) e 5 (approvazioni e limiti) completate; prossima: fase 6 (mappa). **`SPEC.md` è il riferimento principale** e va letto prima di qualsiasi lavoro. L'Appendice A raccoglie le decisioni già prese con l'utente (non rimetterle in discussione); l'Appendice B è l'elenco delle aule reali ricavato da `references/PLANIMETRIE DADA 2026-2027.pdf`, da usare per il seed.
+Fasi 1 (base), 1b (grafica), 2 (prenotazioni singole), 3 (ricorrenze), 4 (orario curricolare e classi), 5 (approvazioni e limiti) e 6 (mappa) completate; prossima: fase 7 (amministrazione). **`SPEC.md` è il riferimento principale** e va letto prima di qualsiasi lavoro. L'Appendice A raccoglie le decisioni già prese con l'utente (non rimetterle in discussione); l'Appendice B è l'elenco delle aule reali ricavato da `references/PLANIMETRIE DADA 2026-2027.pdf`, da usare per il seed.
 
 Dove la specifica non dice nulla: scegliere la soluzione più semplice e annotarla nel README, sezione "Scelte implementative".
 
@@ -35,6 +35,7 @@ Sviluppo per fasi (SPEC §13): un commit per ogni passo significativo, test verd
 
 - **Logica di dominio pura in `/lib/booking`**: occorrenze, conflitti, chiusure, annullamenti "da qui in poi", limite settimanale, stato iniziale `PENDING`/`ACTIVE`. Niente accesso a DB o UI lì dentro: è la parte testata a fondo. Il codice che usa Prisma (servizi transazionali e letture per le pagine) va in `/lib/server`.
 - **Approvazioni e limiti** in `lib/server/approval-service.ts` (logica pura in `lib/booking/limits.ts`): la scadenza delle richieste è calcolata alla lettura con `expireStaleRequests()`, da chiamare nelle pagine che mostrano richieste in attesa.
+- **Mappa**: geometria pura in `lib/map.ts`, componente `components/floor-map.tsx` (riquadri HTML posizionati, condiviso da disponibilità ed editor admin), scritture in `lib/server/map-service.ts`. I filtri della disponibilità sono in `lib/server/booking-filters.ts` (`matchesFilters`), condivisi da elenco e mappa.
 - **Gruppi di righe**: le ore prenotate insieme condividono `Booking.batchId` (in una serie: un batchId per data); l'interfaccia raggruppa con `groupBookings`. Le serie si annullano con `cancelSeries` (modi `one` / `following` / `all`).
 - **I test di integrazione sulle prenotazioni** usano `tests/support/booking-fixture.ts` e passano un `now` fisso ai servizi.
 - **Autorizzazione**: ogni pagina e Server Action chiama `requireUser()` / `requireRole()` da `lib/auth/session.ts`, che rilegge l'utente dal DB a ogni richiesta (il JWT contiene solo l'id). `proxy.ts` fa solo redirect al login e CSP: non è un controllo di permessi.

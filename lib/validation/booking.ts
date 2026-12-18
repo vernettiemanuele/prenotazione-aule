@@ -19,6 +19,10 @@ export const availabilityParamsSchema = z.object({
   tipo: z.enum(["CLASSROOM", "LAB", "GYM", "MEETING_ROOM", "OTHER"]).optional().catch(undefined),
   capienza: z.coerce.number().int().min(1).max(500).optional().catch(undefined),
   libere: z.literal("1").optional().catch(undefined),
+  vista: z.enum(["elenco", "mappa"]).optional().catch(undefined),
+  piano: z.string().max(40).optional().catch(undefined),
+  aula: z.string().max(40).optional().catch(undefined),
+  livello: z.enum(["stato", "discipline"]).optional().catch(undefined),
 });
 
 export const OTHER_CLASS = "altro";

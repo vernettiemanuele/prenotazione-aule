@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { ComingSoon } from "@/components/coming-soon";
+import { ButtonLink } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Amministrazione" };
 
@@ -34,6 +35,11 @@ export default async function AdminPage() {
           </div>
         ))}
       </dl>
+      <div className="mt-5">
+        <ButtonLink href="/admin/mappa" variant="secondary">
+          Mappa delle aule: posizionamento
+        </ButtonLink>
+      </div>
     </ComingSoon>
   );
 }

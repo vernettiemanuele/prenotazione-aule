@@ -7,6 +7,8 @@ import { groupBookings } from "@/lib/booking/grouping";
 import { canCancelSlot } from "@/lib/booking/rules";
 import { todayInRome } from "@/lib/dates";
 import { slotEndInstant } from "@/lib/booking/calendar";
+import { roomRect, type MapRect } from "@/lib/map";
+import { matchesFilters } from "./booking-filters";
 
 const OCCUPYING = ["ACTIVE", "PENDING"] as const;
 
@@ -53,15 +55,16 @@ function equipmentList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
 
-export type AvailabilityFilters = {
-  buildingId?: string;
-  type?: RoomType;
-  minCapacity?: number;
-  onlyFree?: boolean;
-};
+export type { AvailabilityFilters } from "./booking-filters";
+import type { AvailabilityFilters } from "./booking-filters";
 
 export type AvailabilityRow = {
   id: string;
+  buildingId: string;
+  floorId: string;
+  /** Posizione sulla mappa del piano, se l'aula è stata posizionata. */
+  rect: MapRect | null;
+  discipline: { name: string; color: string } | null;
   code: string;
   name: string;
   type: RoomType;
@@ -88,13 +91,8 @@ export async function getAvailability(params: {
   const { date, timeSlotId, closed, role, filters } = params;
   const [rooms, bookings] = await Promise.all([
     prisma.room.findMany({
-      where: {
-        active: true,
-        ...(filters.type ? { type: filters.type } : {}),
-        ...(filters.minCapacity ? { capacity: { gte: filters.minCapacity } } : {}),
-        ...(filters.buildingId ? { floor: { buildingId: filters.buildingId } } : {}),
-      },
-      include: { floor: { include: { building: true } } },
+      where: { active: true },
+      include: { floor: { include: { building: true } }, discipline: { select: { name: true, color: true } } },
     }),
     prisma.booking.findMany({
       where: { date, timeSlotId, status: { in: [...OCCUPYING] } },
@@ -108,6 +106,10 @@ export async function getAvailability(params: {
     const state = roomState({ room, booking, closed });
     return {
       id: room.id,
+      buildingId: room.floor.buildingId,
+      floorId: room.floorId,
+      rect: roomRect(room),
+      discipline: room.discipline,
       code: room.code,
       name: room.name,
       type: room.type,
@@ -130,7 +132,7 @@ export async function getAvailability(params: {
   const order = new Map(rooms.map((r) => [r.id, sortKey(r)]));
   rows.sort((a, b) => order.get(a.id)!.localeCompare(order.get(b.id)!));
 
-  return filters.onlyFree ? rows.filter((r) => r.state === "free") : rows;
+  return rows.filter((row) => matchesFilters(row, filters));
 }
 
 /** Occupazione di un'aula, fascia per fascia, in una data (per il form di prenotazione). */
@@ -163,7 +165,14 @@ export function getActiveTeachers() {
 }
 
 export function getBuildings() {
-  return prisma.building.findMany({ orderBy: { order: "asc" }, select: { id: true, name: true } });
+  return prisma.building.findMany({
+    orderBy: { order: "asc" },
+    select: {
+      id: true,
+      name: true,
+      floors: { orderBy: { order: "asc" }, select: { id: true, label: true, gridWidth: true, gridHeight: true } },
+    },
+  });
 }
 
 /**
@@ -234,4 +243,27 @@ export async function getMySeries(userId: string, now: Date = new Date()) {
     })
     .filter((s) => s.occurrences.length > 0)
     .sort((a, b) => a.nextDate!.localeCompare(b.nextDate!));
+}
+
+/**
+ * Settimana di un'aula (SPEC §6.1): lezioni, prenotazioni e richieste in attesa da lunedì a
+ * venerdì, con le chiusure. Visibile a tutti gli utenti autenticati.
+ */
+export async function getRoomWeek(roomId: string, days: string[]) {
+  const room = await prisma.room.findUnique({
+    where: { id: roomId },
+    include: { floor: { include: { building: true } }, discipline: { select: { name: true, color: true } } },
+  });
+  if (!room) return null;
+  const first = days[0];
+  const last = days[days.length - 1];
+  const [bookings, closures] = await Promise.all([
+    prisma.booking.findMany({
+      where: { roomId, date: { gte: first, lte: last }, status: { in: [...OCCUPYING] } },
+      select: { date: true, timeSlotId: true, ...occupantSelect },
+    }),
+    prisma.closureDay.findMany({ where: { startDate: { lte: last }, endDate: { gte: first } } }),
+  ]);
+  const occupancy = new Map(bookings.map((b) => [`${b.date}|${b.timeSlotId}`, { ...toOccupant(b), status: b.status }]));
+  return { room: { ...room, equipment: equipmentList(room.equipment) }, occupancy, closures };
 }

@@ -13,7 +13,10 @@ import { todayInRome } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { loadTimeSlots } from "@/lib/server/calendar-data";
 import { expireStaleRequests } from "@/lib/server/approval-service";
-import { getAvailability, getBuildings, type AvailabilityRow, type Occupant } from "@/lib/server/booking-queries";
+import { getAvailability, getBuildings, type AvailabilityRow } from "@/lib/server/booking-queries";
+import { matchesFilters } from "@/lib/server/booking-filters";
+import { availabilityHref, occupantText, type Params } from "./shared";
+import { MapView } from "./map-view";
 import { availabilityParamsSchema, ROOM_TYPE_LABELS } from "@/lib/validation/booking";
 import { AutoSubmitForm } from "@/components/auto-submit-form";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
@@ -22,19 +25,7 @@ import { Alert, ButtonLink, Card, PageHeader, buttonClass } from "@/components/u
 
 export const metadata: Metadata = { title: "Disponibilità" };
 
-type Params = Record<string, string | undefined>;
-
-function href(params: Params, changes: Params) {
-  const merged = { ...params, ...changes };
-  const query = new URLSearchParams(Object.entries(merged).filter((e): e is [string, string] => Boolean(e[1])));
-  const qs = query.toString();
-  return qs ? `/disponibilita?${qs}` : "/disponibilita";
-}
-
-function occupantText(o: Occupant) {
-  const who = [o.className, o.ownerName].filter(Boolean).join(" · ");
-  return o.purpose ? `${who} — ${o.purpose}` : who;
-}
+const href = availabilityHref;
 
 function StateCell({ row }: { row: AvailabilityRow }) {
   return (
@@ -71,7 +62,12 @@ export default async function AvailabilityPage({ searchParams }: PageProps<"/dis
     tipo: raw.tipo,
     capienza: raw.capienza,
     libere: raw.libere,
+    vista: raw.vista,
+    piano: raw.piano,
+    aula: raw.aula,
+    livello: raw.livello,
   });
+  const mapView = parsed.vista === "mappa";
 
   const today = todayInRome();
   const date = parsed.data ?? today;
@@ -91,22 +87,23 @@ export default async function AvailabilityPage({ searchParams }: PageProps<"/dis
     tipo: parsed.tipo,
     capienza: parsed.capienza ? String(parsed.capienza) : undefined,
     libere: parsed.libere,
+    vista: parsed.vista,
+    piano: parsed.piano,
+    aula: parsed.aula,
+    livello: parsed.livello,
+  };
+  const filters = {
+    buildingId: parsed.edificio,
+    type: parsed.tipo,
+    minCapacity: parsed.capienza,
+    onlyFree: Boolean(parsed.libere),
   };
 
-  const rows = slot
-    ? await getAvailability({
-        date,
-        timeSlotId: slot.id,
-        closed: Boolean(closure),
-        role: user.role,
-        filters: {
-          buildingId: parsed.edificio,
-          type: parsed.tipo,
-          minCapacity: parsed.capienza,
-          onlyFree: Boolean(parsed.libere),
-        },
-      })
+  // Tutte le aule: l'elenco applica i filtri, la mappa attenua quelle che non corrispondono.
+  const allRows = slot
+    ? await getAvailability({ date, timeSlotId: slot.id, closed: Boolean(closure), role: user.role, filters: {} })
     : [];
+  const rows = allRows.filter((row) => matchesFilters(row, filters));
 
   const count = (state: AvailabilityRow["state"]) => rows.filter((r) => r.state === state).length;
   const summary = (
@@ -123,6 +120,21 @@ export default async function AvailabilityPage({ searchParams }: PageProps<"/dis
 
   const bookHref = (row: AvailabilityRow) =>
     `/prenota?${new URLSearchParams({ aula: row.id, data: date, ...(slot ? { ora: String(slot.order) } : {}) })}`;
+  const weekHref = (row: AvailabilityRow) => `/aule/${row.id}?settimana=${date}`;
+  const viewLink = (target: "elenco" | "mappa", text: string) => {
+    const current = (target === "mappa") === mapView;
+    return (
+      <Link
+        href={href(params, { vista: target === "mappa" ? "mappa" : undefined, aula: undefined, piano: undefined })}
+        aria-current={current ? "true" : undefined}
+        className={`px-4 py-2 text-sm ${
+          current ? "bg-brand-700 font-semibold text-white" : "bg-white text-brand-700 hover:bg-subtle"
+        } ${target === "mappa" ? "border-l border-control" : ""}`}
+      >
+        {text}
+      </Link>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -138,15 +150,8 @@ export default async function AvailabilityPage({ searchParams }: PageProps<"/dis
         }
         actions={
           <div role="group" aria-label="Vista" className="flex overflow-hidden rounded-md border border-control">
-            <span aria-current="true" className="bg-brand-700 px-4 py-2 text-sm font-semibold text-white">
-              Elenco
-            </span>
-            <span
-              className="border-l border-control bg-white px-4 py-2 text-sm text-muted"
-              title="La mappa arriverà con la fase 6"
-            >
-              Mappa <span className="text-xs">(presto)</span>
-            </span>
+            {viewLink("elenco", "Elenco")}
+            {viewLink("mappa", "Mappa")}
           </div>
         }
       />
@@ -229,10 +234,13 @@ export default async function AvailabilityPage({ searchParams }: PageProps<"/dis
         <AutoSubmitForm action="/disponibilita" className="flex flex-wrap items-end gap-3 lg:ml-auto">
           {params.data ? <input type="hidden" name="data" value={params.data} /> : null}
           {params.ora ? <input type="hidden" name="ora" value={params.ora} /> : null}
-          <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-soft">
+          {(["vista", "piano", "livello", ...(mapView ? ["edificio"] : [])] as const).map((k) =>
+            params[k] ? <input key={k} type="hidden" name={k} value={params[k]} /> : null,
+          )}
+          <label className={`flex-col gap-1.5 text-[13px] font-semibold text-ink-soft ${mapView ? "hidden" : "flex"}`}>
             Edificio
             <select
-              name="edificio"
+              name={mapView ? undefined : "edificio"}
               defaultValue={params.edificio ?? ""}
               className="h-11 rounded-md border border-control bg-white px-2.5 text-sm font-normal text-ink"
             >
@@ -287,6 +295,16 @@ export default async function AvailabilityPage({ searchParams }: PageProps<"/dis
         <Card className="p-6">
           <p className="text-ink-soft">Nessuna lezione prevista in questo giorno.</p>
         </Card>
+      ) : mapView ? (
+        <MapView
+          rows={allRows}
+          buildings={buildings}
+          params={params}
+          filters={filters}
+          layer={parsed.livello ?? "stato"}
+          bookHref={bookHref}
+          weekHref={weekHref}
+        />
       ) : rows.length === 0 ? (
         <Card className="p-6">
           <p className="text-ink-soft">Nessuna aula corrisponde ai filtri scelti.</p>
@@ -318,7 +336,10 @@ export default async function AvailabilityPage({ searchParams }: PageProps<"/dis
                 {rows.map((row) => (
                   <tr key={row.id} className="[&:last-child>*]:border-b-0">
                     <th scope="row" className="border-b border-line-soft px-3.5 py-3 text-left font-normal">
-                      <span className="block font-semibold">{row.name}</span>
+                      <Link href={weekHref(row)} className="block font-semibold text-ink underline-offset-2 hover:underline">
+                        {row.name}
+                        <span className="sr-only">, settimana dell&apos;aula</span>
+                      </Link>
                       <span className="block text-[13px] text-muted">
                         {row.code}
                         {row.requiresApproval ? " · richiede approvazione" : ""}
@@ -351,7 +372,12 @@ export default async function AvailabilityPage({ searchParams }: PageProps<"/dis
                 <Card className="flex flex-col gap-2.5 p-3.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h2 className="font-bold">{row.name}</h2>
+                      <h2 className="font-bold">
+                        <Link href={weekHref(row)} className="underline-offset-2 hover:underline">
+                          {row.name}
+                          <span className="sr-only">, settimana dell&apos;aula</span>
+                        </Link>
+                      </h2>
                       <p className="text-[13px] text-muted">
                         {row.code} · {row.buildingName}, {row.floorLabel.toLowerCase()}
                         {row.capacity ? ` · ${row.capacity} posti` : ""}

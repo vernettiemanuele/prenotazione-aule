@@ -120,3 +120,9 @@ export function adjacentSchoolDay(slots: SlotInfo[], date: string, direction: 1 
 export function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** I giorni da lunedì a venerdì della settimana che contiene la data. */
+export function schoolWeekOf(date: string): string[] {
+  const monday = addDays(date, 1 - isoWeekday(date));
+  return [0, 1, 2, 3, 4].map((i) => addDays(monday, i));
+}
