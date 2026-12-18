@@ -1,9 +1,214 @@
-# Prenotazione aule e laboratori — I.I.S. "M. Delpozzo"
+# Prenotazione aule e laboratori
+### I.I.S. «M. Delpozzo» — Cuneo
 
-Applicazione web per la prenotazione delle aule e dei laboratori dell'I.I.S. "M. Delpozzo" di Cuneo.
-La specifica completa è in [`SPEC.md`](SPEC.md).
+Applicazione web con cui docenti, segreteria e presidenza vedono **in tempo reale quali aule e laboratori sono liberi**, li **prenotano** per una o più ore (anche ogni settimana) e gestiscono **l'orario delle lezioni**, tutto da computer o da smartphone.
 
-**Stato:** fase 1 di 9 completata (base: progetto, schema dati, seed, login con password, layout, controllo dei ruoli).
+![Disponibilità delle aule, vista a mappa](docs/screenshots/disponibilita-mappa.png)
+
+> Le immagini di questo documento usano i dati di prova (utenti fittizi come Mario Rossi e Laura Bianchi) sulle **84 aule reali** della planimetria DADA 2026/27.
+
+## Indice
+
+1. [Perché serve](#perché-serve)
+2. [Chi la usa](#chi-la-usa)
+3. [Come funziona](#come-funziona)
+4. [Le regole che l'app garantisce](#le-regole-che-lapp-garantisce)
+5. [Sicurezza e privacy](#sicurezza-e-privacy)
+6. [Stato del progetto](#stato-del-progetto)
+7. [Come è fatta](#come-è-fatta)
+8. [Installazione](#installazione)
+9. [Scelte implementative](#scelte-implementative)
+
+## Perché serve
+
+L'istituto segue il **modello DADA** (Didattiche Per Ambienti Di Apprendimento): le aule sono assegnate alle discipline e le classi si spostano a ogni ora. In questo modello:
+
+- un'aula è libera solo nelle ore in cui l'orario non prevede lezioni, quindi sapere "cosa è libero adesso" senza uno strumento è difficile;
+- laboratori e spazi comuni (aula magna, laboratori di chimica, multimediali…) servono a docenti di discipline diverse;
+- le prenotazioni su carta o via messaggi creano doppie prenotazioni e non lasciano traccia.
+
+L'applicazione unisce **orario curricolare e prenotazioni in un unico calendario**: un'ora occupata da una lezione non è prenotabile, e il database impedisce che due persone prenotino la stessa aula nella stessa ora.
+
+## Chi la usa
+
+| Ruolo | Chi | Cosa può fare |
+|---|---|---|
+| **Docente** | tutti i docenti | consultare la disponibilità; prenotare aule e laboratori, anche ogni settimana; vedere e annullare le proprie prenotazioni; ritirare le richieste in attesa |
+| **Staff** | preside, vicepresidi, segreteria | tutto ciò che fa il docente, più: prenotare le aule riservate (es. aula magna) e prenotare per conto di un docente; **approvare o rifiutare** le richieste; gestire **l'orario delle lezioni** e l'elenco delle classi; non ha limiti settimanali |
+| **Amministratore** | referente informatico | tutto ciò che fa lo staff, più la configurazione: oggi la posizione delle aule sulla mappa; con la fase 7 anche utenti, aule, fasce orarie, chiusure e registro attività |
+
+Ogni utente entra con il proprio username e password; al primo accesso deve cambiare la password temporanea. In futuro si potrà entrare con l'account Google della scuola (SPEC §9).
+
+## Come funziona
+
+### 1. Disponibilità: cosa è libero, ora per ora
+
+È la pagina principale. Si sceglie il **giorno** e l'**ora** (all'apertura è già selezionata l'ora in corso) e si vede lo stato di ogni aula:
+
+| Stato | Significato |
+|---|---|
+| **Libera** | si può prenotare (pulsante *Prenota*, oppure *Richiedi* se l'aula richiede approvazione) |
+| **Lezione** | c'è una lezione dell'orario: classe, docenti e materia |
+| **Occupata** | prenotata da un docente: chi, per quale classe e perché |
+| **In attesa** | c'è una richiesta che aspetta l'approvazione: l'ora è già bloccata |
+| **Non prenotabile** | aula non prenotabile, oppure scuola chiusa quel giorno |
+
+Lo stato è sempre indicato con **colore, icona e testo**, così resta leggibile anche per chi non distingue i colori. Si può filtrare per edificio, tipo di aula, numero di posti, o vedere solo le aule libere.
+
+Due viste mostrano gli stessi dati:
+
+- **Elenco**: una riga per aula, con posizione, posti, attrezzatura e stato.
+
+  ![Vista elenco](docs/screenshots/disponibilita-elenco.png)
+
+- **Mappa**: si sceglie l'edificio e il piano; ogni aula è un riquadro colorato secondo lo stato. Cliccando un'aula si apre il dettaglio con il pulsante *Prenota*. Il livello **Discipline** colora le aule con i colori DADA delle discipline.
+
+  ![Mappa colorata per disciplina](docs/screenshots/mappa-discipline.png)
+
+Su smartphone le aule diventano schede e il menu si sposta in basso.
+
+<p align="center"><img src="docs/screenshots/smartphone.png" alt="Disponibilità su smartphone" width="300"></p>
+
+### 2. Prenotare
+
+Dal pulsante *Prenota* si apre il modulo con aula, giorno e ora già compilati. Si sceglie:
+
+- **una o più ore consecutive** (es. 3ª e 4ª);
+- la **classe** dall'elenco, oppure "Altro" per riunioni, corsi e progetti;
+- il **motivo**, che gli altri docenti vedranno.
+
+Spuntando **Ripeti ogni settimana** la prenotazione diventa **ricorrente** fino alla data scelta (di solito l'ultimo giorno di lezione). Prima della conferma l'app mostra un riepilogo: quante date, quante libere, quali **in conflitto** e con chi, quali saltate per **chiusura** (vacanze, festività). Si prenotano solo le date libere.
+
+![Prenotazione ricorrente con riepilogo delle date](docs/screenshots/prenota-ricorrente.png)
+
+Lo staff può anche **prenotare per conto di un docente**.
+
+### 3. Le mie prenotazioni
+
+Ogni docente ritrova qui le proprie prenotazioni **attive e future**, con le serie settimanali raggruppate in un'unica scheda, e lo **storico** (passate, annullate, rifiutate, con il motivo).
+
+![Le mie prenotazioni](docs/screenshots/le-mie-prenotazioni.png)
+
+Si può annullare fino all'inizio dell'ora. Per una serie si sceglie se annullare **solo una data**, **da quella data in poi** o **tutta la serie**. Gli annullamenti non cancellano nulla: la prenotazione resta nello storico come "Annullata" e l'operazione è registrata.
+
+### 4. La settimana di un'aula
+
+Cliccando il nome di un'aula si apre la sua **settimana**: una griglia giorni × ore con lezioni, prenotazioni e richieste in attesa, navigabile settimana per settimana. Sulle ore libere c'è il collegamento *Prenota*.
+
+![Settimana di un'aula](docs/screenshots/settimana-aula.png)
+
+### 5. Approvazioni e limiti
+
+Alcune aule (per esempio un laboratorio che richiede la presenza del tecnico) sono **soggette ad approvazione**: le prenotazioni dei docenti nascono **in attesa** e bloccano comunque l'ora. Lo staff le trova nella pagina **Approvazioni**, con un contatore nel menu, e le **approva** con un clic o le **rifiuta** indicando un motivo che il docente vedrà. Una serie si approva per intero.
+
+![Richieste in attesa](docs/screenshots/approvazioni.png)
+
+- Una richiesta non decisa entro l'inizio dell'ora **scade da sola**.
+- Si può fissare un **limite settimanale di ore** per tipo di aula (es. massimo 6 ore di laboratorio a settimana per docente). Chi lo supera non viene bloccato: la sua richiesta passa in approvazione. Staff e amministratori sono esenti.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "In attesa" as InAttesa
+    state "Attiva" as Attiva
+    state "Rifiutata o scaduta" as Rifiutata
+    state "Annullata" as Annullata
+    [*] --> Attiva: aula libera
+    [*] --> InAttesa: approvazione o limite superato
+    InAttesa --> Attiva: approvata
+    InAttesa --> Rifiutata: rifiutata o non decisa in tempo
+    InAttesa --> Annullata: ritirata dal docente
+    Attiva --> Annullata: annullata prima dell'ora
+```
+
+### 6. Orario delle lezioni (staff)
+
+Le lezioni curricolari sono il cuore del modello DADA: occupano le aule e le rendono non prenotabili. Lo staff le gestisce in due modi:
+
+- **Editor a griglia**: per ogni aula, la settimana tipo (giorni × ore); si selezionano una o più celle e si assegnano classe, materia e docenti (anche in **compresenza**), oppure si liberano.
+
+  ![Orario di un'aula](docs/screenshots/orario-griglia.png)
+
+- **Importazione da file CSV** dell'orario completo della scuola, una riga per aula, giorno e ora. Gestisce lezioni con **più classi** abbinate (es. fisica) e **più docenti**. L'orario reale 2026/27 (1.652 lezioni settimanali, 145 docenti, 53 classi) è stato convertito dai PDF del software dell'orario e importato così.
+
+  ![Importazione dell'orario](docs/screenshots/orario-import.png)
+
+Ogni modifica vale **da una data in poi**: le settimane passate restano come erano. Se la nuova lezione cade su un'ora già prenotata, l'app mostra prima un'**anteprima** con le prenotazioni in conflitto; alla conferma le annulla in blocco con un motivo, che i docenti vedono nel loro storico.
+
+### 7. Amministrazione
+
+L'amministratore posiziona le aule sulla **mappa** di ogni piano (colonna, riga, larghezza, altezza) e dimensiona la griglia; l'app impedisce sovrapposizioni e posizioni fuori pianta.
+
+![Editor della mappa](docs/screenshots/admin-mappa.png)
+
+La gestione di utenti, aule, discipline, fasce orarie, impostazioni dell'anno, chiusure e il registro attività arriveranno con la fase 7.
+
+## Le regole che l'app garantisce
+
+- **Mai due prenotazioni sulla stessa aula e ora.** Il controllo non è solo nell'interfaccia: un vincolo del database rifiuta la seconda anche se due persone confermano nello stesso istante.
+- **Le lezioni hanno la precedenza**: un'aula con lezione non è prenotabile.
+- Si prenota **per ore scolastiche** (le 8 fasce dell'orario 2026/27, dalle 8:00 alle 15:35), mai per orari liberi.
+- Niente prenotazioni **nel passato**, in un'ora **già iniziata**, nei **giorni di chiusura** o oltre la fine dell'anno scolastico; le prenotazioni singole si fanno fino a **60 giorni** avanti.
+- Le aule **riservate** (aula magna) sono prenotabili solo da staff e amministratori.
+- **Nessuna cancellazione fisica**: annullamenti e rifiuti restano nello storico, con chi li ha fatti e perché, e sono registrati nel **registro attività**.
+- Date e orari seguono sempre il fuso di Roma, compreso il passaggio tra ora legale e solare.
+
+## Sicurezza e privacy
+
+- Password conservate solo come **hash Argon2id**; cambio obbligatorio al primo accesso; **blocco temporaneo** dopo 5 tentativi falliti.
+- Sessione che scade dopo 8 ore di inattività; ruolo e stato dell'utente riletti a **ogni richiesta**, quindi disattivare un utente ha effetto immediato.
+- Ogni pagina e ogni operazione verificano i permessi **sul server**, non solo nascondendo i pulsanti.
+- Intestazioni di sicurezza (Content-Security-Policy) e nessuna risorsa caricata da servizi esterni: anche il carattere tipografico è servito dall'app.
+- Chi occupa un'aula e perché è visibile a tutti gli utenti autenticati: è una scelta voluta, da segnalare al DPO della scuola.
+- I dati reali (orario, nomi dei docenti, password temporanee) stanno nella cartella `dati/`, **esclusa dal repository**.
+
+## Stato del progetto
+
+| Fase | Contenuto | Stato |
+|---|---|---|
+| 1 | Base: progetto, schema dati, login, ruoli, aule reali | ✅ |
+| 1b | Grafica sobria e istituzionale | ✅ |
+| 2 | Prenotazioni singole, le mie prenotazioni, annullamento | ✅ |
+| 3 | Prenotazioni ricorrenti e annullamenti parziali | ✅ |
+| 4 | Orario curricolare, import CSV, classi; orario reale 2026/27 | ✅ |
+| 5 | Approvazioni, scadenza delle richieste, limite settimanale | ✅ |
+| 6 | Mappa, settimana dell'aula, editor di posizionamento | ✅ |
+| 7 | Amministrazione: utenti, aule, fasce, chiusure, registro attività | da fare |
+| 8 | Rifinitura: export calendario (.ics), Docker, HTTPS, backup | da fare |
+| 9 | Accesso con Google | futura |
+
+La versione minima prevista dalla specifica (MVP) comprende le fasi 1–7. La specifica completa è in [`SPEC.md`](SPEC.md).
+
+**Qualità.** 148 test automatici unitari e di integrazione (regole di prenotazione, ricorrenze, conflitti, approvazioni, limiti, orario, sicurezza del login) e 18 test end-to-end che usano l'app in un browser vero come farebbe un utente.
+
+## Come è fatta
+
+| Parte | Tecnologia |
+|---|---|
+| Applicazione web | [Next.js 16](https://nextjs.org) (React, TypeScript), pagine generate dal server |
+| Database | SQLite in sviluppo, PostgreSQL previsto in produzione; accesso con [Prisma 7](https://www.prisma.io) |
+| Accesso | [Auth.js](https://authjs.dev) (username e password; Google in futuro) |
+| Grafica | Tailwind CSS 4, componenti propri, carattere Public Sans |
+| Test | Vitest (logica e database), Playwright (browser) |
+
+La logica delle prenotazioni (conflitti, ricorrenze, chiusure, approvazioni, limiti) è scritta come **funzioni pure** in `lib/booking`, separate da database e interfaccia: è la parte più testata. Le operazioni sul database avvengono in **transazioni** in `lib/server`.
+
+```
+app/(auth)/          accesso e cambio password
+app/(app)/           area riservata: disponibilità, prenota, prenotazioni, aule/[id],
+                     approvazioni, orario (griglia, import, classi), admin (mappa)
+components/          componenti dell'interfaccia (pulsanti, campi, stati, mappa)
+lib/booking/         regole delle prenotazioni: funzioni pure e testabili
+lib/server/          operazioni e letture sul database
+lib/auth/            password, limiti di accesso, permessi, utente corrente
+lib/map.ts           geometria della mappa
+prisma/              schema del database, migrazioni, dati iniziali (aule reali)
+scripts/             strumenti da riga di comando (import utenti)
+tests/               test unitari, di integrazione ed end-to-end
+docs/screenshots/    immagini di questo documento
+```
+
+# Installazione
 
 ## Requisiti
 
@@ -44,6 +249,21 @@ Gli utenti di prova non vanno creati in produzione: `SEED_DEMO_USERS=false`.
 | `SEED_DEMO_PASSWORD` | no | Password degli utenti di prova. |
 | `SEED_DEMO_USERS` | no | `false` per non creare gli utenti di prova. |
 
+## Caricare i dati reali della scuola
+
+I file con i dati reali non sono nel repository: vanno messi nella cartella `dati/`, che git ignora.
+
+```bash
+npm run import:utenti -- dati/docenti.csv   # crea gli account dei docenti
+                                            # password temporanee in dati/docenti-password.csv
+```
+
+Poi, entrando come staff: **Orario lezioni › Importa CSV** e caricare `dati/orario.csv`. L'anteprima mostra cosa verrà creato e le eventuali prenotazioni in conflitto prima di confermare.
+
+---
+
+# Per gli sviluppatori
+
 ## Comandi
 
 | Comando | Cosa fa |
@@ -63,22 +283,6 @@ Gli utenti di prova non vanno creati in produzione: `SEED_DEMO_USERS=false`.
 | `npm run import:utenti -- dati/docenti.csv` | Crea gli utenti da un CSV `username;nome;email;ruolo` (vedi sotto) |
 
 Per i test E2E, Playwright ricrea da zero un database separato (`prisma/e2e.db`) e avvia l'app sulla porta 3200, quindi non tocca i dati di sviluppo.
-
-## Struttura
-
-```
-app/(auth)/          login e cambio password
-app/(app)/           area protetta: disponibilità, prenotazioni, approvazioni, orario, admin
-auth.ts              configurazione Auth.js (provider Credentials)
-proxy.ts             Content-Security-Policy, rinnovo della sessione, redirect al login
-lib/auth/            hash delle password, rate limiting, permessi, utente corrente
-lib/booking/         logica delle prenotazioni (dalla fase 2): funzioni pure e testabili
-lib/validation/      schemi Zod
-prisma/              schema, migrazioni, seed (aule reali dalla planimetria DADA)
-tests/unit           test unitari
-tests/integration    test di integrazione su database SQLite temporanei
-tests/e2e            test end-to-end (Playwright)
-```
 
 ## Scelte implementative
 
