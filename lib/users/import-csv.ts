@@ -4,7 +4,7 @@ import type { Role } from "@/lib/generated/prisma/enums";
 export type ParsedUser = { line: number; username: string; displayName: string; email: string | null; role: Role };
 export type UserCsvError = { line: number; message: string };
 
-const ROLES: Record<string, Role> = {
+export const ROLES: Record<string, Role> = {
   docente: "TEACHER",
   teacher: "TEACHER",
   staff: "STAFF",
@@ -13,8 +13,8 @@ const ROLES: Record<string, Role> = {
   amministratore: "ADMIN",
 };
 
-const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{1,39}$/;
-const EMAIL_RE = /^[^\s@;]+@[^\s@;]+\.[^\s@;]+$/;
+export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{1,39}$/;
+export const EMAIL_RE = /^[^\s@;]+@[^\s@;]+\.[^\s@;]+$/;
 
 /** Ruolo vuoto = docente. Username in minuscolo; email facoltativa. */
 export function parseUsersCsv(text: string) {

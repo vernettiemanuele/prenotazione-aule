@@ -16,7 +16,16 @@ export type AuditAction =
   | "CLASS_UPDATED"
   | "ROOM_UPDATED"
   | "CLOSURE_CREATED"
-  | "USER_CREATED";
+  | "USER_CREATED"
+  | "USER_UPDATED"
+  | "PASSWORD_RESET"
+  | "ROOM_CREATED"
+  | "BUILDING_UPDATED"
+  | "DISCIPLINE_UPDATED"
+  | "SETTINGS_UPDATED"
+  | "TIME_SLOT_UPDATED"
+  | "CLOSURE_DELETED"
+  | "WEEKLY_LIMIT_UPDATED";
 
 type AuditEntry = {
   userId?: string | null;
