@@ -93,9 +93,28 @@ export function validateSingleBooking(ctx: SingleBookingContext): RuleViolation[
   return violations;
 }
 
-/** Stato iniziale: le aule con approvazione partono "in attesa", salvo per staff e admin. */
-export function initialBookingStatus(room: Pick<RoomRules, "requiresApproval">, actorRole: Role): BookingStatus {
-  return room.requiresApproval && !isStaffOrAdmin(actorRole) ? "PENDING" : "ACTIVE";
+export type PendingReason = "APPROVAL" | "WEEKLY_LIMIT";
+
+/**
+ * Stato iniziale (SPEC §6.2): "in attesa" se l'aula richiede approvazione o se il docente
+ * supera il limite settimanale. Staff e admin sono esenti da entrambi.
+ */
+export function initialBookingStatus(
+  room: Pick<RoomRules, "requiresApproval">,
+  actorRole: Role,
+  overWeeklyLimit = false,
+): BookingStatus {
+  return pendingReason(room, actorRole, overWeeklyLimit) ? "PENDING" : "ACTIVE";
+}
+
+export function pendingReason(
+  room: Pick<RoomRules, "requiresApproval">,
+  actorRole: Role,
+  overWeeklyLimit = false,
+): PendingReason | null {
+  if (isStaffOrAdmin(actorRole)) return null;
+  if (room.requiresApproval) return "APPROVAL";
+  return overWeeklyLimit ? "WEEKLY_LIMIT" : null;
 }
 
 /** Si può annullare una fascia fino al suo inizio (SPEC §6.4). */

@@ -5,7 +5,25 @@ import { usePathname } from "next/navigation";
 import type { NavIcon } from "@/lib/navigation";
 import { CalendarIcon, GridIcon, InboxIcon, SettingsIcon, TableIcon } from "./icons";
 
-type Item = { href: string; label: string; shortLabel: string; icon: NavIcon };
+type Item = { href: string; label: string; shortLabel: string; icon: NavIcon; badge?: number };
+
+const BADGE = "inline-flex min-w-5 items-center justify-center rounded-full bg-pending-ink px-1.5 text-[11px] font-bold leading-5 text-white";
+
+function BadgeText({ count }: { count: number }) {
+  return <span className="sr-only">, {count === 1 ? "1 richiesta in attesa" : `${count} richieste in attesa`}</span>;
+}
+
+function Badge({ count }: { count?: number }) {
+  if (!count) return null;
+  return (
+    <>
+      <span aria-hidden className={`ml-1.5 ${BADGE}`}>
+        {count}
+      </span>
+      <BadgeText count={count} />
+    </>
+  );
+}
 
 const ICONS = { grid: GridIcon, calendar: CalendarIcon, inbox: InboxIcon, table: TableIcon, settings: SettingsIcon };
 
@@ -33,6 +51,7 @@ export function NavTabs({ items }: { items: Item[] }) {
               }`}
             >
               {item.label}
+              <Badge count={item.badge} />
             </Link>
           </li>
         );
@@ -58,8 +77,16 @@ export function BottomNav({ items }: { items: Item[] }) {
                 current ? "border-brand-700 font-bold text-brand-700" : "border-transparent font-medium text-ink-soft"
               }`}
             >
-              <Icon size={22} />
+              <span className="relative">
+                <Icon size={22} />
+                {item.badge ? (
+                  <span aria-hidden className={`absolute -right-3.5 -top-1.5 ${BADGE}`}>
+                    {item.badge}
+                  </span>
+                ) : null}
+              </span>
               {item.shortLabel}
+              {item.badge ? <BadgeText count={item.badge} /> : null}
             </Link>
           </li>
         );

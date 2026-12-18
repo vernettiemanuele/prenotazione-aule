@@ -283,7 +283,15 @@ export function BookingForm(props: Props) {
               </ul>
             </div>
           ) : null}
-          {preview.status === "PENDING" ? (
+          {preview.pendingReason === "WEEKLY_LIMIT" ? (
+            <p className="text-sm text-ink-soft">
+              Superato il limite settimanale di ore per questo tipo di aula
+              {preview.overLimitWeeks.length > 0
+                ? ` (${plural(preview.overLimitWeeks.length, "settimana", "settimane")}, dalla settimana del ${formatDateIt(preview.overLimitWeeks[0])})`
+                : ""}
+              : la serie resterà in attesa di approvazione.
+            </p>
+          ) : preview.status === "PENDING" ? (
             <p className="text-sm text-ink-soft">La serie resterà in attesa di approvazione.</p>
           ) : null}
           {preview.free.length > 0 ? (

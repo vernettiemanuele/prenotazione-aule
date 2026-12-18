@@ -2,13 +2,23 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
 import { navItemsFor } from "@/lib/navigation";
+import { isStaffOrAdmin } from "@/lib/auth/permissions";
+import { countPendingRequests } from "@/lib/server/approval-service";
 import { Brand } from "@/components/brand";
 import { LogoutButton } from "@/components/logout-button";
 import { BottomNav, NavTabs } from "@/components/nav-links";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const items = navItemsFor(user.role).map(({ href, label, shortLabel, icon }) => ({ href, label, shortLabel, icon }));
+  // Contatore delle richieste in attesa accanto ad "Approvazioni" (SPEC §6.5).
+  const pending = isStaffOrAdmin(user.role) ? await countPendingRequests() : 0;
+  const items = navItemsFor(user.role).map(({ href, label, shortLabel, icon }) => ({
+    href,
+    label,
+    shortLabel,
+    icon,
+    badge: href === "/approvazioni" && pending > 0 ? pending : undefined,
+  }));
 
   return (
     <>

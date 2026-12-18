@@ -7,7 +7,8 @@ import { writeAuditLog } from "@/lib/audit";
 import { canManageBooking, isStaffOrAdmin } from "@/lib/auth/permissions";
 import { isoWeekday } from "@/lib/booking/calendar";
 import { BookingError, isUniqueConstraintError } from "@/lib/booking/errors";
-import { initialBookingStatus } from "@/lib/booking/rules";
+import { pendingReason, type PendingReason } from "@/lib/booking/rules";
+import { weeksOverLimitFor } from "./approval-service";
 import {
   classifyDates,
   occupancyKey,
@@ -18,6 +19,8 @@ import {
   type SkippedDate,
 } from "@/lib/booking/series";
 import { checkClass, loadBookingBasics, resolveOwner, type Actor, type NewSingleBooking } from "./booking-service";
+
+import type { RoomType } from "@/lib/generated/prisma/enums";
 
 export type NewSeries = NewSingleBooking & { endDate: string };
 
@@ -84,7 +87,24 @@ async function prepareSeries(actor: Actor, input: NewSeries, now: Date) {
   });
   const plan = planSeries({ startDate: input.date, endDate: input.endDate, slots: selectedSlots, closures });
   const slotIds = selectedSlots.sort((a, b) => a.order - b.order).map((s) => s.id);
-  return { ownerId, room, selectedSlots, slotIds, plan, status: initialBookingStatus(room, actor.role) };
+  return { ownerId, room, selectedSlots, slotIds, plan };
+}
+
+/** Stato della serie: in attesa se l'aula lo richiede o se una settimana supera il limite. */
+async function seriesStatus(
+  db: Parameters<typeof weeksOverLimitFor>[0],
+  actor: Actor,
+  params: { ownerId: string; room: { type: RoomType; requiresApproval: boolean }; dates: string[]; hoursPerDate: number },
+) {
+  const overLimitWeeks = await weeksOverLimitFor(db, {
+    actor,
+    ownerId: params.ownerId,
+    roomType: params.room.type,
+    dates: params.dates,
+    hoursPerDate: params.hoursPerDate,
+  });
+  const reason = pendingReason(params.room, actor.role, overLimitWeeks.length > 0);
+  return { status: reason ? ("PENDING" as const) : ("ACTIVE" as const), pendingReason: reason, overLimitWeeks };
 }
 
 export type SeriesPreview = {
@@ -96,13 +116,17 @@ export type SeriesPreview = {
   conflicts: { date: string; description: string }[];
   skipped: SkippedDate[];
   status: "ACTIVE" | "PENDING";
+  pendingReason: PendingReason | null;
+  /** Lunedì delle settimane che superano il limite settimanale. */
+  overLimitWeeks: string[];
 };
 
 /** Riepilogo prima della conferma: "18 occorrenze, 16 libere, 2 in conflitto" + date saltate. */
 export async function previewSeries(actor: Actor, input: NewSeries, now: Date = new Date()): Promise<SeriesPreview> {
-  const { room, slotIds, selectedSlots, plan, status } = await prepareSeries(actor, input, now);
+  const { ownerId, room, slotIds, selectedSlots, plan } = await prepareSeries(actor, input, now);
   const occupied = await loadOccupancy(prisma, room.id, slotIds, input.date, input.endDate);
   const { free, conflicts } = classifyDates(plan.dates, slotIds, occupied);
+  const decision = await seriesStatus(prisma, actor, { ownerId, room, dates: free, hoursPerDate: slotIds.length });
   const label = (slotId: string) => selectedSlots.find((s) => s.id === slotId)?.label ?? "";
   return {
     weekday: isoWeekday(input.date),
@@ -115,7 +139,7 @@ export async function previewSeries(actor: Actor, input: NewSeries, now: Date = 
       description: c.items.map((i) => `${label(i.slotId)}: ${i.occupant}`).join("; "),
     })),
     skipped: plan.skipped,
-    status: status as "ACTIVE" | "PENDING",
+    ...decision,
   };
 }
 
@@ -124,7 +148,7 @@ export async function previewSeries(actor: Actor, input: NewSeries, now: Date = 
  * se nel frattempo qualcuno ha occupato un'altra data, quella viene saltata.
  */
 export async function createSeries(actor: Actor, input: NewSeries, now: Date = new Date()) {
-  const { ownerId, room, slotIds, plan, status } = await prepareSeries(actor, input, now);
+  const { ownerId, room, slotIds, plan } = await prepareSeries(actor, input, now);
 
   try {
     return await prisma.$transaction(async (tx) => {
@@ -133,6 +157,12 @@ export async function createSeries(actor: Actor, input: NewSeries, now: Date = n
       if (free.length === 0) {
         throw new BookingError("CONFLICT", ["Nessuna data libera: la serie non è stata creata."]);
       }
+      const { status, pendingReason: reason } = await seriesStatus(tx, actor, {
+        ownerId,
+        room,
+        dates: free,
+        hoursPerDate: slotIds.length,
+      });
 
       const series = await tx.bookingSeries.create({
         data: {
@@ -191,7 +221,7 @@ export async function createSeries(actor: Actor, input: NewSeries, now: Date = n
         },
         tx,
       );
-      return { seriesId: series.id, created: free.length, conflicts: conflicts.length, status };
+      return { seriesId: series.id, created: free.length, conflicts: conflicts.length, status, pendingReason: reason };
     });
   } catch (error) {
     if (isUniqueConstraintError(error)) {

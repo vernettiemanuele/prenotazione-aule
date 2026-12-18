@@ -2,7 +2,7 @@ import type { Role } from "@/lib/generated/prisma/enums";
 import { hasRole } from "@/lib/auth/permissions";
 
 export type NavIcon = "grid" | "calendar" | "inbox" | "table" | "settings";
-export type NavItem = { href: string; label: string; shortLabel: string; icon: NavIcon; minimumRole: Role };
+export type NavItem = { href: string; label: string; shortLabel: string; icon: NavIcon; minimumRole: Role; badge?: number };
 
 // Voci del menu principale. La visibilità è solo cosmetica: ogni pagina controlla il ruolo lato server.
 const NAV_ITEMS: NavItem[] = [

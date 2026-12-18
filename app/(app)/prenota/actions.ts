@@ -76,10 +76,13 @@ export async function createBookingAction(_prev: BookingFormState, formData: For
         esito: result.status === "PENDING" ? "serie-richiesta" : "serie",
         n: String(result.created),
         c: String(result.conflicts),
+        ...(result.pendingReason === "WEEKLY_LIMIT" ? { limite: "1" } : {}),
       })}`;
     } else {
       const result = await createSingleBooking(user, booking);
-      destination = `/prenotazioni?esito=${result.status === "PENDING" ? "richiesta" : "creata"}`;
+      destination = `/prenotazioni?esito=${result.status === "PENDING" ? "richiesta" : "creata"}${
+        result.pendingReason === "WEEKLY_LIMIT" ? "&limite=1" : ""
+      }`;
     }
   } catch (error) {
     if (error instanceof BookingError) {

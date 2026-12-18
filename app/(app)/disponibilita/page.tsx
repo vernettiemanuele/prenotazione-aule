@@ -12,6 +12,7 @@ import {
 import { todayInRome } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { loadTimeSlots } from "@/lib/server/calendar-data";
+import { expireStaleRequests } from "@/lib/server/approval-service";
 import { getAvailability, getBuildings, type AvailabilityRow, type Occupant } from "@/lib/server/booking-queries";
 import { availabilityParamsSchema, ROOM_TYPE_LABELS } from "@/lib/validation/booking";
 import { AutoSubmitForm } from "@/components/auto-submit-form";
@@ -50,7 +51,7 @@ function StateCell({ row }: { row: AvailabilityRow }) {
 function BookAction({ row, bookHref }: { row: AvailabilityRow; bookHref: string }) {
   if (row.canBook) {
     return (
-      <ButtonLink href={bookHref} size="sm" aria-label={`Prenota ${row.name}`}>
+      <ButtonLink href={bookHref} size="sm" aria-label={`${row.requiresApproval ? "Richiedi" : "Prenota"} ${row.name}`}>
         {row.requiresApproval ? "Richiedi" : "Prenota"}
       </ButtonLink>
     );
@@ -61,6 +62,7 @@ function BookAction({ row, bookHref }: { row: AvailabilityRow; bookHref: string 
 
 export default async function AvailabilityPage({ searchParams }: PageProps<"/disponibilita">) {
   const user = await requireUser();
+  await expireStaleRequests();
   const raw = await searchParams;
   const parsed = availabilityParamsSchema.parse({
     data: raw.data,
@@ -363,7 +365,7 @@ export default async function AvailabilityPage({ searchParams }: PageProps<"/dis
                     </span>
                   </div>
                   {row.canBook ? (
-                    <ButtonLink href={bookHref(row)} className="w-full" aria-label={`Prenota ${row.name}`}>
+                    <ButtonLink href={bookHref(row)} className="w-full" aria-label={`${row.requiresApproval ? "Richiedi" : "Prenota"} ${row.name}`}>
                       {row.requiresApproval ? "Richiedi" : "Prenota"}
                     </ButtonLink>
                   ) : row.state === "free" && row.reserved ? (

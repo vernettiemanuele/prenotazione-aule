@@ -11,7 +11,8 @@ import { slotsForDate } from "@/lib/booking/calendar";
 import { loadClosureOn, loadSettings, loadTimeSlots } from "./calendar-data";
 import { BookingError, isUniqueConstraintError } from "@/lib/booking/errors";
 import { formatSlotRange } from "@/lib/booking/grouping";
-import { canCancelSlot, initialBookingStatus, validateSingleBooking } from "@/lib/booking/rules";
+import { canCancelSlot, pendingReason, validateSingleBooking, type PendingReason } from "@/lib/booking/rules";
+import { weeksOverLimitFor } from "./approval-service";
 
 export type Actor = { id: string; role: Role };
 
@@ -78,12 +79,21 @@ export async function createSingleBooking(actor: Actor, input: NewSingleBooking,
   if (violations.length > 0) throw new BookingError("VALIDATION", violations.map((v) => v.message));
   await checkClass(input.classId);
 
-  const status = initialBookingStatus(room, actor.role);
   const batchId = randomUUID();
   const slotIds = selectedSlots.map((s) => s.id);
-
   try {
-    await prisma.$transaction(async (tx) => {
+    return await prisma.$transaction(async (tx) => {
+      // Limite settimanale letto nella stessa transazione della scrittura.
+      const overLimit = await weeksOverLimitFor(tx, {
+        actor,
+        ownerId,
+        roomType: room.type,
+        dates: [input.date],
+        hoursPerDate: selectedSlots.length,
+      });
+      const reason: PendingReason | null = pendingReason(room, actor.role, overLimit.length > 0);
+      const status = reason ? ("PENDING" as const) : ("ACTIVE" as const);
+
       const taken = await tx.booking.findMany({
         where: { roomId: room.id, date: input.date, timeSlotId: { in: slotIds }, status: { in: [...OCCUPYING] } },
         include: { timeSlot: true, owner: { select: { displayName: true } } },
@@ -117,6 +127,7 @@ export async function createSingleBooking(actor: Actor, input: NewSingleBooking,
         },
         tx,
       );
+      return { batchId, status, pendingReason: reason };
     });
   } catch (error) {
     // Due richieste contemporanee: il controllo in transazione non basta, ci pensa l'indice univoco.
@@ -125,8 +136,6 @@ export async function createSingleBooking(actor: Actor, input: NewSingleBooking,
     }
     throw error;
   }
-
-  return { batchId, status };
 }
 
 function conflictError(taken: { timeSlot: { label: string }; owner: { displayName: string }; kind: string }[]) {

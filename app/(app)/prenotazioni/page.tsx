@@ -5,7 +5,9 @@ import { dateParts, formatLongDateIt, capitalize } from "@/lib/booking/calendar"
 import { formatSlotRange, formatTimeRange } from "@/lib/booking/grouping";
 import { weeklyLabel } from "@/lib/booking/series";
 import { formatDateIt } from "@/lib/dates";
+import { WEEKLY_LIMIT_MESSAGE } from "@/lib/booking/limits";
 import { getMyBookings, getMySeries } from "@/lib/server/booking-queries";
+import { expireStaleRequests } from "@/lib/server/approval-service";
 import { RepeatIcon } from "@/components/icons";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, ButtonLink, Card, PageHeader } from "@/components/ui";
@@ -18,15 +20,16 @@ function outcomeMessage(params: Record<string, string | string[] | undefined>) {
   const c = Number(params.c) || 0;
   const skipped = c ? ` (${c === 1 ? "1 data in conflitto saltata" : `${c} date in conflitto saltate`})` : "";
   const dates = n === 1 ? "1 data" : `${n} date`;
+  const limit = params.limite ? `${WEEKLY_LIMIT_MESSAGE} ` : "";
   switch (params.esito) {
     case "creata":
       return { kind: "success" as const, text: "Prenotazione confermata." };
     case "richiesta":
-      return { kind: "info" as const, text: "Richiesta inviata: la prenotazione resta in attesa di approvazione." };
+      return { kind: "info" as const, text: `${limit}Richiesta inviata: la prenotazione resta in attesa di approvazione.` };
     case "serie":
       return { kind: "success" as const, text: `Prenotazione ricorrente confermata: ${dates}${skipped}.` };
     case "serie-richiesta":
-      return { kind: "info" as const, text: `Richiesta ricorrente inviata per ${dates}${skipped}: resta in attesa di approvazione.` };
+      return { kind: "info" as const, text: `${limit}Richiesta ricorrente inviata per ${dates}${skipped}: resta in attesa di approvazione.` };
     case "annullata":
       return { kind: "success" as const, text: "Annullamento eseguito." };
     default:
@@ -189,6 +192,7 @@ function SeriesCard({ series, userId }: { series: Series; userId: string }) {
 
 export default async function MyBookingsPage({ searchParams }: PageProps<"/prenotazioni">) {
   const user = await requireUser();
+  await expireStaleRequests();
   const params = await searchParams;
   const view = params.vista === "storico" ? "history" : "active";
   const type = params.tipo === "singole" || params.tipo === "ricorrenti" ? params.tipo : "tutte";
