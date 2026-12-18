@@ -85,7 +85,7 @@ test("vista settimanale dell'aula: lezioni e navigazione tra le settimane", asyn
 test("l'admin sposta un'aula sulla mappa; sovrapposizioni rifiutate", async ({ page }) => {
   await loginAdmin(page);
   await page.goto("/admin");
-  await page.getByRole("link", { name: "Mappa delle aule: posizionamento" }).click();
+  await page.getByRole("navigation", { name: "Sezioni dell'amministrazione" }).getByRole("link", { name: "Mappa" }).click();
   await page.getByRole("navigation", { name: "Edificio" }).getByRole("link", { name: "Aule esterne" }).click();
   await page.getByRole("link", { name: /^86EI, Aula 86EI/ }).click();
   await expect(page.getByLabel("X (colonna)")).toHaveValue("5");

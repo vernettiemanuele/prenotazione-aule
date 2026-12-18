@@ -106,6 +106,6 @@ test("l'admin deve cambiare la password al primo accesso, poi accede all'amminis
 
   const response = await page.goto("/admin");
   expect(response?.status()).toBe(200);
-  await expect(page.getByText("Aule attive")).toBeVisible();
-  await expect(page.getByText("84", { exact: true })).toBeVisible();
+  const rooms = page.getByRole("link", { name: /^Aule/ }).filter({ hasText: "84" });
+  await expect(rooms).toBeVisible();
 });

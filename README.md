@@ -35,7 +35,7 @@ L'applicazione unisce **orario curricolare e prenotazioni in un unico calendario
 |---|---|---|
 | **Docente** | tutti i docenti | consultare la disponibilità; prenotare aule e laboratori, anche ogni settimana; vedere e annullare le proprie prenotazioni; ritirare le richieste in attesa |
 | **Staff** | preside, vicepresidi, segreteria | tutto ciò che fa il docente, più: prenotare le aule riservate (es. aula magna) e prenotare per conto di un docente; **approvare o rifiutare** le richieste; gestire **l'orario delle lezioni** e l'elenco delle classi; non ha limiti settimanali |
-| **Amministratore** | referente informatico | tutto ciò che fa lo staff, più la configurazione: oggi la posizione delle aule sulla mappa; con la fase 7 anche utenti, aule, fasce orarie, chiusure e registro attività |
+| **Amministratore** | referente informatico | tutto ciò che fa lo staff, più la configurazione: utenti, aule, edifici e discipline, mappa, anno scolastico, fasce orarie, chiusure, limiti; vede tutte le prenotazioni e il registro attività |
 
 Ogni utente entra con il proprio username e password; al primo accesso deve cambiare la password temporanea. In futuro si potrà entrare con l'account Google della scuola (SPEC §9).
 
@@ -137,11 +137,21 @@ Ogni modifica vale **da una data in poi**: le settimane passate restano come era
 
 ### 7. Amministrazione
 
-L'amministratore posiziona le aule sulla **mappa** di ogni piano (colonna, riga, larghezza, altezza) e dimensiona la griglia; l'app impedisce sovrapposizioni e posizioni fuori pianta.
+L'area dell'amministratore raccoglie tutta la configurazione, divisa in sezioni:
+
+| Sezione | Cosa si fa |
+|---|---|
+| **Utenti** | elenco con ricerca; nuovo utente con **password temporanea** generata dall'app (si vede una sola volta, va cambiata al primo accesso); modifica di nome, email, ruolo; disattivazione; **reimpostazione della password**; **import da CSV** di tutti i docenti, con anteprima e file delle password da consegnare |
+| **Aule** | elenco filtrabile; nuova aula; per ogni aula nome, codice, tipo, piano, disciplina, posti, attrezzatura, chi può prenotarla, approvazione, aula attiva o prenotabile |
+| **Edifici e discipline** | edifici, piani e colori delle discipline usati dalla mappa |
+| **Mappa** | posizione e dimensione di ogni aula sulla pianta del piano |
+| **Calendario** | date dell'anno scolastico, **giorni di chiusura**, **fasce orarie**, **limiti settimanali** per tipo di aula |
+| **Prenotazioni** | tutte le prenotazioni (o le lezioni) per aula, docente, periodo e stato, con annullamento motivato |
+| **Registro attività** | chi ha fatto cosa e quando, con filtri per azione, utente e giorno |
 
 ![Editor della mappa](docs/screenshots/admin-mappa.png)
 
-La gestione di utenti, aule, discipline, fasce orarie, impostazioni dell'anno, chiusure e il registro attività arriveranno con la fase 7.
+**Le modifiche che toccano prenotazioni già fatte non sono mai silenziose.** Se l'amministratore aggiunge una chiusura (es. elezioni) su giorni già prenotati, disattiva un'aula, la rende non prenotabile o riservata allo staff, disattiva una fascia oraria o anticipa la fine dell'anno, l'app mostra prima l'**elenco delle prenotazioni coinvolte**. La modifica si salva solo confermando, con un **motivo** che i docenti ritrovano nel proprio storico ("Annullata — Chiusura: elezioni"). Una fascia oraria già usata non si può cancellare né spostare: si disattiva da una data in poi.
 
 ## Le regole che l'app garantisce
 
@@ -173,13 +183,13 @@ La gestione di utenti, aule, discipline, fasce orarie, impostazioni dell'anno, c
 | 4 | Orario curricolare, import CSV, classi; orario reale 2026/27 | ✅ |
 | 5 | Approvazioni, scadenza delle richieste, limite settimanale | ✅ |
 | 6 | Mappa, settimana dell'aula, editor di posizionamento | ✅ |
-| 7 | Amministrazione: utenti, aule, fasce, chiusure, registro attività | da fare |
+| 7 | Amministrazione: utenti, aule, edifici, calendario, prenotazioni, registro attività | ✅ |
 | 8 | Rifinitura: export calendario (.ics), Docker, HTTPS, backup | da fare |
 | 9 | Accesso con Google | futura |
 
-La versione minima prevista dalla specifica (MVP) comprende le fasi 1–7. La specifica completa è in [`SPEC.md`](SPEC.md).
+La versione minima prevista dalla specifica (**MVP, fasi 1–7**) è completa. La specifica completa è in [`SPEC.md`](SPEC.md).
 
-**Qualità.** 148 test automatici unitari e di integrazione (regole di prenotazione, ricorrenze, conflitti, approvazioni, limiti, orario, sicurezza del login) e 18 test end-to-end che usano l'app in un browser vero come farebbe un utente.
+**Qualità.** 171 test automatici unitari e di integrazione (regole di prenotazione, ricorrenze, conflitti, approvazioni, limiti, orario, amministrazione, sicurezza del login) e 22 test end-to-end che usano l'app in un browser vero come farebbe un utente.
 
 ## Come è fatta
 
@@ -196,7 +206,8 @@ La logica delle prenotazioni (conflitti, ricorrenze, chiusure, approvazioni, lim
 ```
 app/(auth)/          accesso e cambio password
 app/(app)/           area riservata: disponibilità, prenota, prenotazioni, aule/[id],
-                     approvazioni, orario (griglia, import, classi), admin (mappa)
+                     approvazioni, orario (griglia, import, classi),
+                     admin (utenti, aule, edifici, mappa, calendario, prenotazioni, registro)
 components/          componenti dell'interfaccia (pulsanti, campi, stati, mappa)
 lib/booking/         regole delle prenotazioni: funzioni pure e testabili
 lib/server/          operazioni e letture sul database
@@ -301,7 +312,7 @@ Punti in cui la specifica non diceva nulla, o in cui è servita una decisione te
 - **Grafica.** Lo stile "sobrio e istituzionale" delle bozze approvate è definito con i token di `app/globals.css` (`@theme` di Tailwind 4: blu dell'istituto, neutri, colori degli stati) e con i componenti di `components/ui.tsx`, `status-badge.tsx` e `icons.tsx`. Il carattere Public Sans è servito dall'app stessa tramite `next/font`: nessuna richiesta a Google dal browser. Lo stato delle aule è sempre indicato con colore, icona e testo.
 - **Raggruppamento delle prenotazioni (`batchId`).** Le ore prenotate con un'unica richiesta (es. 3ª e 4ª) sono righe `Booking` distinte con lo stesso `batchId`, campo non previsto dalla spec. Nell'interfaccia appaiono come un'unica prenotazione e si annullano insieme. Se una parte è già iniziata, si annullano solo le ore successive.
 - **Prenotazione singola.** Le ore devono essere consecutive nella giornata (l'intervallo tra 3ª e 4ª non le separa). La finestra di 60 giorni conta i giorni di calendario a partire da oggi. Per oggi non si possono scegliere ore già iniziate. Classe obbligatoria, oppure "Altro / nessuna classe" con descrizione facoltativa. Motivo obbligatorio e visibile agli altri docenti.
-- **Annullamento.** Il proprietario annulla senza motivo. Staff e admin possono annullare le prenotazioni altrui solo indicando un motivo, che il docente vede nello storico. In questa fase lo fanno dal servizio (`cancelBookingGroup`); la relativa interfaccia arriverà con la gestione staff.
+- **Annullamento.** Il proprietario annulla senza motivo. Staff e admin possono annullare le prenotazioni altrui solo indicando un motivo, che il docente vede nello storico. L'amministratore lo fa da Amministrazione › Prenotazioni, un'ora alla volta.
 - **Prenotazioni ricorrenti.** "Ripeti ogni settimana" ripete la data scelta fino alla data di fine (predefinita: ultimo giorno di lezione; massima: fine anno scolastico). La prima data segue le regole della singola, ma la finestra dei 60 giorni non vale per le ripetizioni. Prima della conferma il riepilogo mostra le occorrenze, quelle libere, i conflitti (con chi occupa l'aula) e le date saltate per chiusura. Basta una fascia occupata perché l'intera data sia in conflitto. Si creano solo le date libere. L'occupazione viene riletta nella transazione: se nel frattempo qualcuno occupa un'altra data, anche quella viene saltata.
 - **Righe delle serie.** Ogni data di una serie ha il proprio `batchId`: nello storico un'occorrenza appare come una prenotazione normale ("parte di una serie"). Nelle prenotazioni attive, invece, la serie è una scheda unica con l'elenco delle date.
 - **Annullamento delle serie.** "Annulla questa" annulla una sola data. "Da qui in poi" annulla le date successive e porta la fine della serie al giorno prima. "Annulla la serie" annulla le date future e segna la serie come annullata; le date passate restano nello storico.
@@ -318,14 +329,25 @@ Punti in cui la specifica non diceva nulla, o in cui è servita una decisione te
   - **Classi.** Con una sola classe si usa `classId`. Con le classi abbinate (es. fisica, "1A INF + 1A ROB") i nomi vanno in `classNote`, perché il modello ha una sola classe per prenotazione.
   - **Materia.** Va in `purpose`.
 - **Orario reale.** Le fasce del seed sono quelle dell'orario 2026/27: 8 ore, con intervallo 10:40–10:55 e pausa pranzo 13:35–13:55. L'orario della scuola (esportato in PDF dal software dell'orario) è stato convertito nei file `dati/docenti.csv` e `dati/orario.csv`. La cartella `dati/` è esclusa da git perché contiene nomi di persone. Si caricano con `npm run import:utenti -- dati/docenti.csv` e poi da Orario › Importa CSV. Le palestre (non presenti tra le aule), il ricevimento genitori e le ore a disposizione non sono lezioni in aula e non vengono importati.
-- **Utenti da CSV (provvisorio, fino all'area admin della fase 7).** `npm run import:utenti` salta gli username già presenti e richiede il cambio password al primo accesso. Le password temporanee generate finiscono in `<file>-password.csv`, accanto al CSV (anche questo in `dati/`, mai in git). Con `--password X` tutti ricevono la stessa password: va usato solo in sviluppo.
+- **Utenti da CSV da riga di comando.** Alternativa all'import dall'area admin, comoda al primo avvio: `npm run import:utenti` salta gli username già presenti e richiede il cambio password al primo accesso. Le password temporanee generate finiscono in `<file>-password.csv`, accanto al CSV (anche questo in `dati/`, mai in git). Con `--password X` tutti ricevono la stessa password: va usato solo in sviluppo.
 - **Classi.** Le gestiscono staff e admin dalla sezione Orario (`/orario/classi`): aggiunta e disattivazione. I nomi sono normalizzati in maiuscolo con spazi singoli ("4a  inf" → "4A INF"). Dall'editor a griglia si può scrivere una classe nuova, che viene creata alla conferma.
 - **Approvazioni.** La pagina "Richieste in attesa" (`/approvazioni`) mostra una scheda per richiesta: una serie intera, oppure le ore prenotate insieme. Si approva o si rifiuta tutto il gruppo, e il rifiuto chiede un motivo, visibile al docente nello storico. Accanto alla voce del menu c'è il numero di richieste in attesa.
 - **Scadenza delle richieste.** È calcolata alla lettura, senza job periodici: la verifica parte quando si aprono Disponibilità, Le mie prenotazioni e Approvazioni, e prima di ogni decisione. Le ore in attesa già iniziate diventano `REJECTED` con il motivo "Scaduta". Una serie decade quando non le resta nessuna data in attesa.
-- **Limite settimanale.** La settimana va da lunedì a domenica. Contano le ore (righe `Booking` di tipo `BOOKING`, quindi non le lezioni) attive e in attesa del docente, nelle aule dello stesso tipo. Raggiungere il limite è ammesso, superarlo manda la richiesta in approvazione. In una ricorrente basta una settimana oltre il limite perché tutta la serie vada in approvazione. Il controllo avviene nella stessa transazione della scrittura. L'esenzione dipende da chi prenota: staff e admin sono esenti anche quando prenotano per conto di un docente. I limiti si configurano dall'area admin (fase 7); fino ad allora si impostano nella tabella `WeeklyLimit`, ad esempio con `npm run db:studio`.
+- **Limite settimanale.** La settimana va da lunedì a domenica. Contano le ore (righe `Booking` di tipo `BOOKING`, quindi non le lezioni) attive e in attesa del docente, nelle aule dello stesso tipo. Raggiungere il limite è ammesso, superarlo manda la richiesta in approvazione. In una ricorrente basta una settimana oltre il limite perché tutta la serie vada in approvazione. Il controllo avviene nella stessa transazione della scrittura. L'esenzione dipende da chi prenota: staff e admin sono esenti anche quando prenotano per conto di un docente. I limiti si configurano da Amministrazione › Calendario (vuoto = nessun limite).
 - **Mappa.** I riquadri sono elementi HTML posizionati, non un SVG: sono link veri, raggiungibili da tastiera, e ognuno ha un nome accessibile completo (codice, nome, stato, occupante). Una cella della griglia misura 30 px; i piani larghi scorrono in orizzontale. Edificio, piano, aula selezionata e livello (stato o discipline) stanno nell'URL, quindi la pagina funziona anche senza JavaScript e si può condividere un link. Con i filtri attivi le aule che non corrispondono vengono attenuate, non nascoste: una pianta con dei buchi sarebbe difficile da leggere. Nel livello discipline il colore di ogni riquadro è accompagnato dal nome della disciplina (nel riquadro, nella legenda e nel nome accessibile).
 - **Vista settimanale dell'aula** (`/aule/[id]?settimana=AAAA-MM-GG`). Mostra la settimana scolastica, da lunedì a venerdì, con lezioni, prenotazioni e richieste in attesa. Le ore libere e future hanno un link "Prenota" che porta al modulo con data e ora già compilate. Si apre dal nome dell'aula nell'elenco e dal dettaglio sulla mappa.
 - **Editor della mappa** (`/admin/mappa`, solo admin). Il posizionamento si fa inserendo le coordinate in un modulo (SPEC §6.1: "trascinamento oppure coordinate"): è più semplice e accessibile del trascinamento. Il server rifiuta le aule fuori griglia e quelle sovrapposte, mentre due aule che si toccano sul bordo sono ammesse. La griglia del piano non può diventare più piccola delle aule già posizionate. Ogni modifica finisce nel registro attività.
+- **Modifiche di configurazione con prenotazioni esistenti (SPEC §6.8).** Un unico meccanismo (`lib/server/config-change.ts`): si calcolano le prenotazioni e lezioni attive o in attesa coinvolte e non ancora iniziate; se ce ne sono e manca la conferma, il server restituisce solo l'anteprima e non salva nulla. Alla conferma (motivo obbligatorio) modifica e annullamento avvengono nella stessa transazione, con l'elenco ricalcolato lì dentro; una serie rimasta senza date attive viene annullata. Quali prenotazioni sono coinvolte:
+  - **chiusura**: tutte quelle nei giorni chiusi, lezioni comprese;
+  - **aula disattivata**: tutte, lezioni comprese; **resa non prenotabile**: le prenotazioni ma non le lezioni (un'aula può ospitare lezioni senza essere prenotabile); **riservata allo staff**: quelle inserite da docenti;
+  - **fascia disattivata dal giorno X**: quelle della fascia da X in poi (la fascia riceve `validUntil` = X − 1);
+  - **fine anno anticipata**: quelle oltre la nuova data. Le altre date dell'anno non toccano prenotazioni esistenti.
+  Attivare l'approvazione su un'aula non tocca le prenotazioni già confermate; toglierla non approva automaticamente le richieste in attesa.
+- **Fasce orarie.** Il nome si cambia sempre; orari e giorni solo se la fascia non ha prenotazioni o lezioni da oggi in poi, altrimenti si disattiva da una data e se ne crea una nuova. Una fascia nuova non può sovrapporsi a una attiva negli stessi giorni e va in coda all'ordine. Si elimina solo una fascia mai usata.
+- **Chiusure eliminate.** Eliminare una chiusura riapre i giorni alle prenotazioni, ma le lezioni annullate dalla chiusura non vengono ricreate: si ripristinano reimportando l'orario da quella data.
+- **Utenti dall'area admin.** Le password temporanee sono generate dal server e mostrate una sola volta (per l'import: un file CSV da scaricare subito). Il reset della password azzera anche i tentativi falliti, così l'utente può entrare subito. L'admin non può togliersi il ruolo né disattivarsi, e deve restare almeno un amministratore attivo. Un utente disattivato non entra più, ma le sue prenotazioni restano finché non vengono annullate.
+- **Aule dall'area admin.** Il codice è normalizzato in maiuscolo ed è unico. Cambiando piano, la posizione sulla mappa viene azzerata. Si eliminano solo edifici senza piani, piani senza aule e discipline non assegnate; le aule non si eliminano, si disattivano. L'import CSV delle aule previsto da SPEC §6.7 non è stato realizzato: le 84 aule reali sono già nel seed e le poche aggiunte si fanno dal modulo.
+- **Tutte le prenotazioni.** Elenco di 100 righe per pagina, una riga per ora; le lezioni dell'orario si vedono a parte (sono più di 1.600 a settimana).
 - **Codice server.** Le regole pure stanno in `lib/booking` (nessun accesso al DB). Le operazioni e le letture che usano Prisma stanno in `lib/server` (`booking-service.ts`, `series-service.ts`, `timetable-service.ts` e le relative letture).
 - **Test end-to-end.** Playwright avvia un proprio server sulla porta 3200, con cartella di build `.next-e2e` (variabile `NEXT_DIST_DIR`) e database `prisma/e2e.db`. Può quindi girare mentre `npm run dev` è attivo.
 - **SQLite e PostgreSQL.** Per ora lo schema usa solo SQLite. Il passaggio a PostgreSQL per la produzione (fase 8) richiederà un secondo `provider` e un adapter dedicato: il codice applicativo non contiene SQL specifico del database.

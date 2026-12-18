@@ -27,6 +27,33 @@ export type AuditAction =
   | "CLOSURE_DELETED"
   | "WEEKLY_LIMIT_UPDATED";
 
+/** Etichette italiane delle azioni, per il registro attività. */
+export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
+  LOGIN_FAILED: "Accesso non riuscito",
+  LOGIN_BLOCKED: "Accesso bloccato",
+  PASSWORD_CHANGED: "Password cambiata",
+  BOOKING_CREATED: "Prenotazione creata",
+  BOOKING_CANCELLED: "Prenotazione annullata",
+  BOOKING_APPROVED: "Richiesta approvata",
+  BOOKING_REJECTED: "Richiesta rifiutata",
+  SERIES_CREATED: "Prenotazione ricorrente creata",
+  LESSONS_IMPORTED: "Orario importato",
+  LESSONS_UPDATED: "Orario modificato",
+  CLASS_UPDATED: "Classe modificata",
+  ROOM_UPDATED: "Aula modificata",
+  CLOSURE_CREATED: "Chiusura aggiunta",
+  USER_CREATED: "Utente creato",
+  USER_UPDATED: "Utente modificato",
+  PASSWORD_RESET: "Password reimpostata",
+  ROOM_CREATED: "Aula creata",
+  BUILDING_UPDATED: "Edifici e piani modificati",
+  DISCIPLINE_UPDATED: "Discipline modificate",
+  SETTINGS_UPDATED: "Impostazioni dell'anno modificate",
+  TIME_SLOT_UPDATED: "Fascia oraria modificata",
+  CLOSURE_DELETED: "Chiusura eliminata",
+  WEEKLY_LIMIT_UPDATED: "Limiti settimanali modificati",
+};
+
 type AuditEntry = {
   userId?: string | null;
   action: AuditAction;
